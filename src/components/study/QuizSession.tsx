@@ -189,239 +189,125 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, trig
 
   if (loading) {
     return (
-      <div className={`flex flex-col items-center justify-center h-full w-full p-12 ${isDark ? 'text-[var(--theme-text-primary)]' : 'text-gray-800'}`}>
-        <div className="w-16 h-16 mb-6 relative">
-          <Brain className="w-full h-full text-[var(--theme-primary)] animate-pulse" />
-          <Sparkles className="absolute -top-2 -right-2 text-pink-500 animate-spin" size={20} />
-        </div>
-        <h2 className="text-xl font-bold mb-2">NotebookLM is analyzing...</h2>
-        <p className="text-sm opacity-60">Generating personalized quiz for {note.title}</p>
+      <div className="qz-state" role="status">
+        <Loader2 size={22} className="animate-spin" />
+        <h2>Writing questions</h2>
+        <p>From {note.title}. This takes a few seconds.</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center h-full w-full p-12 text-center">
-        <XCircle className="text-red-500 w-16 h-16 mb-4" />
-        <h2 className="text-lg font-bold text-red-500 mb-2">Failed to Generate Quiz</h2>
-        <p className="text-sm opacity-75 max-w-md mb-6">{error}</p>
-        <button onClick={() => generateQuiz()} className="px-6 py-2 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-white rounded-xl font-bold transition-all">Try Again</button>
-        <button onClick={onClose} className="mt-4 text-xs opacity-60">Close</button>
+      <div className="qz-state">
+        <XCircle size={26} className="qz-bad" />
+        <h2>Couldn&apos;t make this quiz</h2>
+        <p>{error}</p>
+        <div className="qz-row">
+          <button onClick={() => generateQuiz()} className="vs-btn is-primary">Try again</button>
+          <button onClick={onClose} className="vs-btn">Close</button>
+        </div>
       </div>
     );
   }
 
   if (isFinished) {
+    const pct = total ? Math.round((score / total) * 100) : 0;
     return (
-      <div className={`flex flex-col items-center justify-center h-full w-full p-8 animate-in fade-in zoom-in-95 ${isDark ? 'text-[var(--theme-text-primary)]' : 'text-slate-900'}`}>
-        <Award className="w-24 h-24 text-yellow-400 mb-6 drop-shadow-[0_0_15px_rgba(250,204,21,0.5)]" />
-        <h2 className="text-3xl font-black mb-2 tracking-tight">Quiz Complete!</h2>
-        <p className="text-lg opacity-80 mb-8">You scored {score} out of {total}</p>
-        
-        <div className="flex flex-wrap gap-3 justify-center">
-          <button onClick={onClose} className="px-5 py-2.5 rounded-2xl bg-[var(--theme-surface-elevated)] hover:bg-[var(--theme-surface)] text-[var(--theme-text-primary)] border border-[var(--theme-border)] font-bold transition-all shadow-md active:scale-95 text-xs">
-            Back to Note
-          </button>
-          <button onClick={() => generateQuiz(false)} className="px-5 py-2.5 rounded-2xl bg-[var(--theme-surface-subtle)] hover:bg-[var(--theme-surface-elevated)] text-[var(--theme-text-primary)] border border-[var(--theme-border)] font-bold transition-all shadow-md active:scale-95 text-xs">
-            Standard Quiz (8 Qs)
-          </button>
-          <button onClick={() => generateQuiz(true)} className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:brightness-110 text-white font-bold shadow-lg shadow-amber-500/20 active:scale-95 transition-all text-xs flex items-center gap-1.5">
-            <Sparkles size={14} /> All Possible Questions (Full PDF)
-          </button>
+      <div className="qz-state">
+        <div className="qz-score" style={{ ['--p' as string]: `${pct * 3.6}deg` }}><b>{score}</b><span>/ {total}</span></div>
+        <h2>{pct >= 80 ? 'Strong result' : pct >= 50 ? 'Getting there' : 'Worth another pass'}</h2>
+        <p>You got {score} of {total} right.</p>
+        <div className="qz-row">
+          <button onClick={() => generateQuiz(false)} className="vs-btn is-primary">New quiz</button>
+          <button onClick={() => generateQuiz(true)} className="vs-btn">Whole document (20)</button>
+          <button onClick={onClose} className="vs-btn">Back to note</button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className={`flex flex-col h-full w-full relative ${isDark ? 'text-[var(--theme-text-primary)]' : 'text-slate-900'}`}>
-      {/* Header */}
-      <div className={`flex items-center justify-between p-4 border-b transition-colors duration-200 ${isDark ? 'border-[var(--theme-border)] bg-[var(--theme-surface-elevated)]' : 'border-gray-200'}`}>
-        <div className="flex items-center gap-2">
-          <button onClick={onClose} className="flex items-center gap-2 text-sm font-semibold opacity-70 hover:opacity-100 transition-opacity">
-            <ArrowLeft size={16} /> End Quiz
-          </button>
-          <button
-            onClick={() => generateQuiz(!isExhaustiveQuiz)}
-            disabled={loading}
-            className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 shadow-xs ${
-              isExhaustiveQuiz
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
-                : 'bg-[var(--theme-surface-subtle)] text-[var(--theme-text-muted)] border-[var(--theme-border)] hover:text-white'
-            }`}
-            title="Toggle between standard and exhaustive full-PDF quiz mode"
-          >
-            <Sparkles size={12} className={isExhaustiveQuiz ? 'text-amber-400' : ''} />
-            <span>{isExhaustiveQuiz ? 'All Qs Mode (20 Qs)' : 'All Questions in Full PDF'}</span>
-          </button>
-          <button
-            onClick={() => setShowPromptInput(prev => !prev)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 shadow-xs ${
-              showPromptInput || customPrompt
-                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-                : 'bg-[var(--theme-surface-subtle)] text-[var(--theme-text-muted)] border-[var(--theme-border)] hover:text-white'
-            }`}
-            title="Prompt custom focus or specific rules into the exam"
-          >
-            <Sparkles size={12} className="text-purple-400" />
-            <span>{customPrompt ? 'Prompt Active' : 'Prompt Focus'}</span>
-          </button>
+    <div className="qz">
+      <div className="qz-bar">
+        <button onClick={onClose} className="qz-link"><ArrowLeft size={15} /> End</button>
+        <div className="qz-track" aria-label={`Question ${currentIdx + 1} of ${total}`}>
+          {quizData?.questions.map((q, i) => (
+            <span key={i} data-s={i === currentIdx ? 'now' : answers[q.id] ? (answers[q.id].isCorrect ? 'ok' : 'bad') : undefined} />
+          ))}
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex gap-1">
-            {quizData?.questions.map((_, i) => (
-              <div key={i} className={`w-8 h-1.5 rounded-full transition-colors duration-200 ${i === currentIdx ? 'bg-[var(--theme-primary)]' : i < currentIdx ? (answers[quizData.questions[i].id]?.isCorrect ? 'bg-green-500' : 'bg-red-500') : isDark ? 'bg-[var(--theme-surface-subtle)]' : 'bg-gray-200'}`} />
-            ))}
-          </div>
-          <span className="text-xs font-bold opacity-50">{currentIdx + 1}/{total}</span>
+        <span className="qz-count">{currentIdx + 1}/{total}</span>
+      </div>
+      <div className="qz-tools">
+        <div className="tk-seg" role="radiogroup" aria-label="Quiz length">
+          <button role="radio" aria-checked={!isExhaustiveQuiz} className={!isExhaustiveQuiz ? 'is-on is-plain' : ''} disabled={loading} onClick={() => isExhaustiveQuiz && generateQuiz(false)}>Quick</button>
+          <button role="radio" aria-checked={isExhaustiveQuiz} className={isExhaustiveQuiz ? 'is-on is-plain' : ''} disabled={loading} onClick={() => !isExhaustiveQuiz && generateQuiz(true)}>Whole document</button>
         </div>
+        <button onClick={() => setShowPromptInput(v => !v)} className={`qz-link ${customPrompt ? 'is-on' : ''}`} aria-expanded={showPromptInput}>
+          {customPrompt ? 'Focus: on' : 'Set a focus'}
+        </button>
       </div>
 
-      {/* Expandable Custom Exam Prompt Bar */}
       {showPromptInput && (
-        <div className="p-3 border-b border-[var(--theme-border)] bg-[var(--theme-surface-subtle)] flex items-center gap-2 animate-in fade-in slide-in-from-top-1 duration-150">
-          <Sparkles size={14} className="text-amber-400 shrink-0" />
-          <input
-            dir="auto"
-            type="text"
-            value={customPrompt}
-            onChange={(e) => setCustomPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                generateQuiz(isExhaustiveQuiz, customPrompt);
-              }
-            }}
-            placeholder={locale === 'ar' ? 'اكتب توجيه محدد للاختبار (مثال: ركّز على قاعدة التمييز وحذف حرف العلة، أسئلة صعبة...)' : 'Prompt specific focus into exam (e.g. Focus on distinction rules, tricky cases, formulas...)'}
-            className="flex-1 px-3 py-1.5 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-xs text-white placeholder:text-zinc-500 outline-none focus:border-amber-400/50"
-          />
-          <button
-            onClick={() => generateQuiz(isExhaustiveQuiz, customPrompt)}
-            disabled={loading}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:brightness-110 text-white font-bold text-xs shadow-md transition-all active:scale-95"
-          >
-            Apply & Retake
-          </button>
-        </div>
+        <form className="qz-focus" onSubmit={e => { e.preventDefault(); generateQuiz(isExhaustiveQuiz, customPrompt); }}>
+          <input dir="auto" className="tk-in" value={customPrompt} onChange={e => setCustomPrompt(e.target.value)}
+            placeholder={locale === 'ar' ? 'مثال: ركّز على القواعد والحالات الصعبة' : 'e.g. only chapter 3, or harder questions'} />
+          <button type="submit" disabled={loading} className="vs-btn is-primary">Remake quiz</button>
+        </form>
       )}
 
-      {/* Main Question Area */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-10 flex flex-col max-w-4xl mx-auto w-full">
+      <div className="qz-body">
         {currentQ && (
-          <div className="animate-in slide-in-from-right-8 fade-in duration-300">
-            {/* Question Badge */}
-            <div className="flex items-center justify-between mb-4">
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider ${isDark ? 'bg-[var(--theme-border-subtle)] text-[var(--theme-primary)]' : 'bg-purple-100 text-purple-700'}`}>
-                {currentQ.type.replace('_', ' ')}
-              </span>
-              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${currentQ.difficulty === 'hard' ? 'text-red-400 bg-red-400/10' : currentQ.difficulty === 'medium' ? 'text-amber-400 bg-amber-400/10' : 'text-green-400 bg-green-400/10'}`}>
-                {currentQ.difficulty}
-              </span>
-            </div>
+          <div key={currentQ.id} className="qz-q">
+            <p className="qz-meta">{currentQ.type === 'multiple_choice' ? 'Pick one' : currentQ.type === 'true_false' ? 'True or false' : 'Write your answer'} · {currentQ.difficulty}</p>
+            <div dir="auto" className="qz-question"><StudyMarkdownRenderer content={currentQ.question} /></div>
 
-            {/* Question Text */}
-            <div dir="auto" className="text-2xl md:text-3xl font-bold leading-snug mb-8 text-start [unicode-bidi:plaintext]">
-              <StudyMarkdownRenderer content={currentQ.question} />
-            </div>
-
-            {/* Options or Text Input */}
-            <div className="space-y-4" dir="auto">
-              {currentQ.type === 'multiple_choice' || currentQ.type === 'true_false' ? (
-                currentQ.options?.map((opt, idx) => {
-                  const isSelected = currentAnswer?.selectedIdx === idx;
-                  const isCorrectAnswer = currentQ.correctAnswerIndex === idx;
-                  
-                  let stateClass = isDark ? 'bg-[var(--theme-surface-subtle)] hover:bg-[var(--theme-surface-elevated)] border-[var(--theme-border-subtle)] hover:border-[var(--theme-border)] text-[var(--theme-text-primary)]' : 'bg-gray-50 hover:bg-gray-100 border-transparent';
-                  
-                  if (currentAnswer) {
-                    if (isCorrectAnswer) stateClass = 'bg-green-500/20 border-green-500 text-green-700 dark:text-green-300';
-                    else if (isSelected && !currentAnswer.isCorrect) stateClass = 'bg-red-500/20 border-red-500 text-red-700 dark:text-red-300';
-                    else stateClass = 'opacity-40 grayscale';
-                  }
-
+            {currentQ.type === 'multiple_choice' || currentQ.type === 'true_false' ? (
+              <div className="qz-opts" dir="auto">
+                {currentQ.options?.map((opt, idx) => {
+                  const picked = currentAnswer?.selectedIdx === idx;
+                  const right = currentQ.correctAnswerIndex === idx;
+                  const state = !currentAnswer ? undefined : right ? 'ok' : picked ? 'bad' : 'off';
                   return (
-                    <button
-                      key={idx}
-                      onClick={() => handleMultipleChoice(idx)}
-                      disabled={!!currentAnswer}
-                      dir="auto"
-                      className={`w-full text-start p-5 rounded-2xl border-2 transition-all font-medium text-sm md:text-base flex items-center justify-between gap-3 ${stateClass}`}
-                    >
-                      <div className="flex-1 min-w-0 [unicode-bidi:isolate] text-start" dir="auto">
-                        <StudyMarkdownRenderer content={opt} />
-                      </div>
-                      {currentAnswer && isCorrectAnswer && <CheckCircle2 className="text-green-500 shrink-0" />}
-                      {currentAnswer && isSelected && !currentAnswer.isCorrect && <XCircle className="text-red-500 shrink-0" />}
+                    <button key={idx} onClick={() => handleMultipleChoice(idx)} disabled={!!currentAnswer} data-s={state} className="qz-opt" dir="auto">
+                      <span className="qz-key">{String.fromCharCode(65 + idx)}</span>
+                      <span className="qz-opt-text"><StudyMarkdownRenderer content={opt} /></span>
+                      {state === 'ok' && <CheckCircle2 size={18} />}
+                      {state === 'bad' && <XCircle size={18} />}
                     </button>
                   );
-                })
-              ) : (
-                <form onSubmit={handleShortAnswerSubmit} className="space-y-4">
-                  <textarea
-                    name="answer"
-                    placeholder="Type your answer here..."
-                    disabled={!!currentAnswer || isEvaluating}
-                    className={`w-full p-5 rounded-2xl border-2 min-h-[120px] resize-none outline-none transition-all ${isDark ? 'bg-[var(--theme-surface-subtle)] border-[var(--theme-border)] text-[var(--theme-text-primary)] placeholder:[var(--theme-text-muted)] focus:border-[var(--theme-primary)]' : 'bg-gray-50 border-gray-200 focus:border-purple-500'}`}
-                  />
-                  {!currentAnswer && (
-                    <button 
-                      type="submit" 
-                      disabled={isEvaluating}
-                      className="px-6 py-3 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-white font-bold rounded-xl flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50 shadow-md"
-                    >
-                      {isEvaluating ? <Loader2 className="animate-spin" size={18} /> : <Brain size={18} />}
-                      {t('submitAnswer')}
-                    </button>
-                  )}
-                </form>
-              )}
-            </div>
+                })}
+              </div>
+            ) : (
+              <form onSubmit={handleShortAnswerSubmit} className="qz-write">
+                <textarea name="answer" dir="auto" placeholder="Type your answer" disabled={!!currentAnswer || isEvaluating} />
+                {!currentAnswer && (
+                  <button type="submit" disabled={isEvaluating} className="vs-btn is-primary">
+                    {isEvaluating ? <Loader2 className="animate-spin" size={15} /> : null} {t('submitAnswer')}
+                  </button>
+                )}
+              </form>
+            )}
 
-            {/* Hint Button */}
             {!currentAnswer && !hint && (
-              <div className="mt-8">
-                <button onClick={getHint} disabled={isGettingHint} className="text-xs font-semibold text-[var(--theme-primary)] flex items-center gap-1.5 opacity-75 hover:opacity-100 transition-opacity">
-                  {isGettingHint ? <Loader2 size={14} className="animate-spin" /> : <Lightbulb size={14} />}
-                  {t('needHint')}
+              <button onClick={getHint} disabled={isGettingHint} className="qz-link qz-hint-btn">
+                {isGettingHint ? <Loader2 size={14} className="animate-spin" /> : <Lightbulb size={14} />} {t('needHint')}
+              </button>
+            )}
+            {hint && !currentAnswer && <div className="qz-hint"><Lightbulb size={14} /><p>{hint}</p></div>}
+
+            {currentAnswer && (
+              <div className="qz-result" data-s={currentAnswer.isCorrect ? 'ok' : 'bad'}>
+                <div>
+                  <h4>{currentAnswer.isCorrect ? (locale === 'ar' ? 'صحيح' : 'Correct') : (locale === 'ar' ? 'ليس تماماً' : 'Not quite')}</h4>
+                  <div dir="auto"><StudyMarkdownRenderer content={currentAnswer.feedback || ''} /></div>
+                  {currentQ.sourceCitation && <p className="qz-src">From {currentQ.sourceCitation}</p>}
+                </div>
+                <button onClick={nextQuestion} className="vs-btn is-primary">
+                  {currentIdx === total - 1 ? (locale === 'ar' ? 'إنهاء' : 'See score') : t('nextQuestion')} <ChevronRight size={16} />
                 </button>
               </div>
             )}
-
-            {/* Hint Display */}
-            {hint && !currentAnswer && (
-              <div className={`mt-6 p-4 rounded-xl border border-dashed ${isDark ? 'bg-amber-950/20 border-amber-500/30 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-700'}`}>
-                <div className="flex items-center gap-2 mb-2 font-bold text-xs uppercase tracking-wider">
-                  <Lightbulb size={14} /> {t('bloubHint')}
-                </div>
-                <p className="text-sm font-medium">{hint}</p>
-              </div>
-            )}
-
-            {/* Feedback & Next Button */}
-            {currentAnswer && (
-              <div className={`mt-8 p-6 rounded-2xl border animate-in slide-in-from-bottom-4 ${currentAnswer.isCorrect ? (isDark ? 'bg-green-950/30 border-green-500/30 text-green-100' : 'bg-green-50 border-green-200 text-green-900') : (isDark ? 'bg-red-950/30 border-red-500/30 text-red-100' : 'bg-red-50 border-red-200 text-red-900')}`}>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h4 className={`text-lg font-bold mb-2 flex items-center gap-2 ${currentAnswer.isCorrect ? 'text-green-500' : 'text-red-500'}`}>
-                      {currentAnswer.isCorrect ? <CheckCircle2 /> : <XCircle />}
-                      {currentAnswer.isCorrect ? (locale === 'ar' ? 'إجابة صحيحة!' : 'Correct!') : (locale === 'ar' ? 'ليست دقيقة تماماً' : 'Not quite right.')}
-                    </h4>
-                    <div dir="auto" className="text-sm leading-relaxed opacity-90 text-start [unicode-bidi:plaintext]">
-                      <StudyMarkdownRenderer content={currentAnswer.feedback || ''} />
-                    </div>
-                  </div>
-                  <button onClick={nextQuestion} className={`flex items-center gap-1 px-5 py-2.5 rounded-xl font-bold transition-all active:scale-95 whitespace-nowrap ${currentAnswer.isCorrect ? 'bg-green-600 hover:bg-green-500 text-white shadow-lg shadow-green-600/20' : 'bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-600/20'}`}>
-                    {currentIdx === total - 1 ? (locale === 'ar' ? 'إنهاء' : 'Finish') : t('nextQuestion')} <ChevronRight size={18} />
-                  </button>
-                </div>
-              </div>
-            )}
-            
-            {/* Source Citation */}
-            <div className="mt-8 pt-6 border-t border-dashed opacity-50 flex justify-end">
-               <span className="text-[10px] font-mono">Source: {currentQ.sourceCitation}</span>
-            </div>
-            
           </div>
         )}
       </div>

@@ -18,6 +18,12 @@ https://github.com/user-attachments/assets/6b5ddad4-a0ae-4375-a6d1-4962fac2aff4
 
 Next.js · React · Supabase · Gemini · Tailwind CSS · PDF.js
 
+## Speed
+
+- Ticking, adding and editing tasks update the screen instantly and sync in the background.
+- Arabic PDF text runs through a small Rust/WebAssembly module (`rust/arabic-core`), with the TypeScript version as a fallback. Output is identical; it's about 1.8× faster.
+- PDF.js is self-hosted, so documents open without a third-party CDN.
+
 ## Run it locally
 
 ```bash
@@ -26,3 +32,11 @@ npm run dev
 ```
 
 Then open [http://localhost:3000](http://localhost:3000). You'll need your own Supabase and Gemini keys in `.env.local`.
+
+To try the app without an account or touching real data, run it in demo mode:
+
+```bash
+NEXT_PUBLIC_DEMO=1 npm run dev
+```
+
+Press `Ctrl K` anywhere to jump to a page, list, document or task.

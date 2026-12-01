@@ -1,0 +1,94 @@
+// Local demo mode (NEXT_PUBLIC_DEMO=1): a fake signed-in user and an in-browser /api/data,
+// so the UI can be developed and tested without touching the real Supabase data.
+import { applyMutation, normalizeCategories, resetHabitsForDay, type Mutation, type TasksState } from './logic';
+
+export const DEMO = process.env.NEXT_PUBLIC_DEMO === '1';
+const KEY = 'demo_tasks_v1';
+
+export const demoSession = {
+  access_token: 'demo',
+  user: { id: 'demo-user', email: 'demo@vibe.local', user_metadata: {} },
+};
+
+const seed = (): TasksState => ({
+  categories: normalizeCategories([
+    { id: 'uni', name: 'University', type: 'study' },
+    { id: 'home', name: 'Home', type: 'todo' },
+  ]),
+  todos: [
+    { id: '1', text: 'Finish networking assignment draft', completed: false, categoryId: 'uni', priority: 'high', dueDate: new Date().toISOString().split('T')[0] },
+    { id: '2', text: 'Read chapter 4 — subnetting', completed: true, categoryId: 'uni' },
+    { id: '3', text: 'Buy groceries', completed: false, categoryId: 'home' },
+    { id: '4', text: 'Drink water', completed: false, categoryId: 'default', isHabit: true, habitFrequency: 8, habitCompletedCount: 3, habitStreak: 6 },
+    { id: '5', text: 'Reply to client emails', completed: false, categoryId: 'default', priority: 'medium' },
+  ],
+});
+
+const day = 86400000;
+export const DEMO_NOTES = [
+  { id: 'n1', title: 'Subnetting cheat sheet', relativePath: 'Uni/Networking/Subnetting.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 840, lastModifiedMs: Date.now() - day },
+  { id: 'n2', title: 'OSI model', relativePath: 'Uni/Networking/OSI model.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 1210, lastModifiedMs: Date.now() - 3 * day },
+  { id: 'n3', title: 'Unit 11 — Cyber security assignment brief', relativePath: 'Uni/Cyber/Unit 11 brief.pdf', folder: 'Uni/Cyber', tags: ['pdf'], wordCount: 3400, lastModifiedMs: Date.now() - 2 * day },
+  { id: 'n4', title: 'Reading list', relativePath: 'Personal/Reading list.md', folder: 'Personal', tags: [], wordCount: 160, lastModifiedMs: Date.now() - 9 * day },
+];
+const DEMO_BODIES: Record<string, string> = {
+  n1: '# Subnetting cheat sheet\n\nA /24 network has 256 addresses, 254 usable.\n\n## Steps\n1. Find the prefix length\n2. Work out the block size\n3. List the ranges\n\nSee [[OSI model]].',
+  n2: '# OSI model\n\nSeven layers: physical, data link, network, transport, session, presentation, application.',
+};
+
+const load = (): TasksState => {
+  try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch {}
+  return seed();
+};
+const save = (s: TasksState) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+
+export function installDemoBackend() {
+  if (!DEMO || typeof window === 'undefined' || (window as any).__demoBackend) return;
+  (window as any).__demoBackend = true;
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (url.startsWith('/api/obsidian/notes')) return json({ notes: DEMO_NOTES });
+    if (url.startsWith('/api/obsidian/read')) {
+      const { notePath } = JSON.parse(String(init?.body || '{}'));
+      const n = DEMO_NOTES.find(d => d.relativePath === notePath) || DEMO_NOTES[0];
+      const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
+      const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : {};
+      return json({ note: { ...n, absolutePath: n.relativePath, frontmatter, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
+    }
+    if (url.startsWith('/api/obsidian/graph')) {
+      const nodes = DEMO_NOTES.map(n => ({ id: n.title.toLowerCase(), name: n.title, folder: n.folder }));
+      const links = DEMO_NOTES.flatMap(n => [...(DEMO_BODIES[n.id] || '').matchAll(/\[\[([^\]|#]+)/g)].map(m => ({ source: n.title.toLowerCase(), target: m[1].trim().toLowerCase() })));
+      return json({ nodes, links });
+    }
+    if (url.startsWith('/api/obsidian/search')) {
+      const q = decodeURIComponent(url.split('q=')[1] || '').toLowerCase();
+      return json({ results: DEMO_NOTES.filter(n => n.title.toLowerCase().includes(q)).map(note => ({ note })) });
+    }
+    if (url.startsWith('/api/study/quiz')) {
+      const body = JSON.parse(String(init?.body || '{}'));
+      await new Promise(r => setTimeout(r, 600));
+      if (body.action === 'evaluate') return json({ success: true, evaluation: { isCorrect: /256|254/.test(body.userAnswer || ''), feedback: 'A /24 leaves 8 host bits: 256 addresses, minus network and broadcast.' } });
+      if (body.action === 'hint') return json({ success: true, hint: 'Count the host bits left after the prefix.' });
+      return json({ success: true, quiz: { title: body.noteTitle, questions: [
+        { id: 'q1', type: 'multiple_choice', question: 'How many usable host addresses does a /24 network have?', options: ['256', '254', '255', '128'], correctAnswerIndex: 1, explanation: 'Two addresses are reserved: network and broadcast.', sourceCitation: 'Subnetting cheat sheet', difficulty: 'easy' },
+        { id: 'q2', type: 'true_false', question: 'The transport layer is layer 4 of the OSI model.', options: ['True', 'False'], correctAnswerIndex: 0, explanation: 'Physical, data link, network, transport: the fourth layer.', sourceCitation: 'OSI model', difficulty: 'easy' },
+        { id: 'q3', type: 'short_answer', question: 'How many addresses are in a /24 block in total?', correctAnswerText: '256', explanation: '2^8 = 256.', sourceCitation: 'Subnetting cheat sheet', difficulty: 'medium' },
+      ] } });
+    }
+    if (!url.startsWith('/api/data')) {
+      if (url.startsWith('/api/')) return json({ demo: true });
+      return realFetch(input, init);
+    }
+    let s = load();
+    if ((init?.method || 'GET').toUpperCase() === 'POST') {
+      s = applyMutation(s, JSON.parse(String(init?.body || '{}')) as Mutation);
+    } else {
+      s = { ...s, todos: resetHabitsForDay(s.todos) };
+    }
+    save(s);
+    await new Promise(r => setTimeout(r, 250)); // feel a real network round-trip
+    return new Response(JSON.stringify(s), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+}

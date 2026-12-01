@@ -40,6 +40,7 @@ export async function GET() {
 
   const { data: habits } = await supabase.from('todos').select('*').match({ is_habit: true, user_id: user.id });
   if (habits && habits.length > 0) {
+    const resets: PromiseLike<unknown>[] = [];
     for (const h of habits) {
       let needsUpdate = false;
       const updateData: any = {};
@@ -59,14 +60,17 @@ export async function GET() {
       }
 
       if (needsUpdate) {
-        await supabase.from('todos').update(updateData).eq('id', h.id);
+        resets.push(supabase.from('todos').update(updateData).eq('id', h.id));
       }
     }
+    await Promise.all(resets); // independent rows: update them together
   }
 
-  const { data: todos } = await supabase.from('todos').select('*').eq('user_id', user.id);
-  const { data: categories } = await supabase.from('categories').select('*').eq('user_id', user.id);
-  
+  const [{ data: todos }, { data: categories }] = await Promise.all([
+    supabase.from('todos').select('*').eq('user_id', user.id),
+    supabase.from('categories').select('*').eq('user_id', user.id),
+  ]);
+
   return NextResponse.json({
     todos: todos ? mapTodos(todos) : [],
     categories: categories?.length ? mapCategories(categories) : [{ id: 'default', name: 'General', type: 'todo' as ListType }]
@@ -162,8 +166,9 @@ export async function POST(req: Request) {
       }]);
     }
   } else if (action === 'DELETE_CATEGORY') {
-    await supabase.from('categories').delete().match({ id: body.id, user_id: user.id });
-    await supabase.from('todos').update({ categoryid: 'default' }).match({ categoryid: body.id, user_id: user.id });
+    // Move the list's tasks to General first, so a failure in between never strands them.
+    const { error: moveErr } = await supabase.from('todos').update({ categoryid: 'default' }).match({ categoryid: body.id, user_id: user.id });
+    if (!moveErr) await supabase.from('categories').delete().match({ id: body.id, user_id: user.id });
   } else if (action === 'UPDATE_CATEGORY') {
     const updateData: any = {};
     if (body.name !== undefined) updateData.name = body.name;
@@ -186,8 +191,10 @@ export async function POST(req: Request) {
   }
 
   // Fetch updated data to return
-  const { data: todos } = await supabase.from('todos').select('*').eq('user_id', user.id);
-  const { data: categories } = await supabase.from('categories').select('*').eq('user_id', user.id);
+  const [{ data: todos }, { data: categories }] = await Promise.all([
+    supabase.from('todos').select('*').eq('user_id', user.id),
+    supabase.from('categories').select('*').eq('user_id', user.id),
+  ]);
 
   return NextResponse.json({
     todos: todos ? mapTodos(todos) : [],

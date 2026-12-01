@@ -29,6 +29,7 @@ import {
   Image as ImageIcon,
   Columns2,
   Maximize2 as MaximizeIcon,
+  Loader2,
 } from 'lucide-react';
 import type { QuizResponse } from '@/types/quiz';
 import { StudyMarkdownRenderer } from './StudyMarkdownRenderer';
@@ -546,7 +547,7 @@ export const NotesPanel = React.memo(function NotesPanel({
             className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl transition-all active:scale-[0.98] ${
               activeTab === 'ai' ? 'bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] border border-[var(--theme-primary)]/30' : 'text-[var(--theme-text-muted)] hover:text-white hover:bg-[var(--theme-surface-elevated)]'
             }`}
-            title="Gemini 3.8 Flash AI Studio"
+            title="Ask about this page"
           >
             <Sparkles size={16} />
           </button>
@@ -731,7 +732,7 @@ export const NotesPanel = React.memo(function NotesPanel({
             {/* Header / Intro */}
             <div className="space-y-1.5 max-w-sm">
               <div className="vs-ai-model">
-                <span>{locale === 'ar' ? 'Gemini 3.8 Flash' : 'Gemini 3.8 Flash'}</span>
+                <span>Gemini</span>
               </div>
               <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
                 {locale === 'ar' ? `وش تحب نراجع في صفحة ${pageNumber}؟` : `Ask about page ${pageNumber}`}
@@ -848,7 +849,7 @@ export const NotesPanel = React.memo(function NotesPanel({
                   <div className="flex items-center justify-between pb-2 border-b border-[var(--theme-border)] text-[10px] text-[var(--theme-text-muted)] select-none">
                     <div className="flex items-center gap-1.5 font-bold tracking-tight text-[var(--theme-primary,#818cf8)]">
                       <Sparkles size={11} />
-                      <span>NotebookLM • Gemini 3.8 Flash</span>
+                      <span>{locale === 'ar' ? 'إجابة' : 'Answer'}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center bg-zinc-900 border border-white/10 rounded-xl p-0.5 shadow-inner gap-0.5" title={locale === 'ar' ? 'حجم الخط' : 'Font size'}>
@@ -975,10 +976,10 @@ export const NotesPanel = React.memo(function NotesPanel({
             type="text"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
-            placeholder={locale === 'ar' ? 'اسأل بلوب عن أي نقطة في المستند...' : `Ask Gemini about ${docTitle || 'document'}...`}
+            placeholder={locale === 'ar' ? 'اسأل عن أي نقطة في المستند…' : 'Ask about this document…'}
             disabled={isAiLoading}
             dir="auto"
-            className="flex-1 bg-transparent text-sm font-medium text-white placeholder:text-[var(--theme-text-muted)] outline-none font-arabic"
+            className="tk-in np-ask-in flex-1 bg-transparent text-sm font-medium text-white placeholder:text-[var(--theme-text-muted)] outline-none font-arabic"
           />
           <button
             type="submit"
@@ -1205,13 +1206,13 @@ export const NotesPanel = React.memo(function NotesPanel({
 
         {quizLoading && (
           <div className="flex flex-col items-center justify-center h-full text-center p-6 space-y-3 animate-pulse">
-            <Zap size={32} className="text-amber-400 animate-bounce" />
+            <Loader2 size={24} className="animate-spin text-[var(--theme-primary)]" />
             <h4 className="text-sm font-bold text-white">
               {quizMode === 'exhaustive'
-                ? 'Auditing Full Document for All Possible Questions...'
-                : `Formulating ${quizQuestionCount} Questions...`}
+                ? 'Writing questions for the whole document…'
+                : `Writing ${quizQuestionCount} questions…`}
             </h4>
-            <p className="text-xs text-[var(--theme-text-muted)]">NotebookLM engine is verifying every theorem, law, and section.</p>
+            <p className="text-xs text-[var(--theme-text-muted)]">Each one is checked against the text.</p>
           </div>
         )}
 

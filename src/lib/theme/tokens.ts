@@ -51,6 +51,32 @@ export interface StitchThemeToken {
 
 export const STITCH_THEMES: readonly StitchThemeToken[] = [
   {
+    id: 'bg-[#0e1622]',
+    slug: 'frost',
+    name: 'Frost',
+    category: 'Atmosphere',
+    color: '#7cc4ff',
+    customColor: '#7cc4ff',
+    surfaceColor: '#141f2e',
+    neutralColor: '#0e1622',
+    colorVariant: 'TONAL_SPOT',
+    cssVariables: {
+      '--theme-bg': '#0e1622',
+      '--theme-surface': '#141f2e',
+      '--theme-surface-elevated': '#1a2738',
+      '--theme-surface-subtle': '#121c29',
+      '--theme-surface-overlay': 'rgba(20, 31, 46, 0.92)',
+      '--theme-border': '#24344a',
+      '--theme-border-subtle': '#1b2839',
+      '--theme-primary': '#7cc4ff',
+      '--theme-primary-hover': '#a3d6ff',
+      '--theme-text-primary': '#e6eef7',
+      '--theme-text-secondary': '#b3c2d3',
+      '--theme-text-muted': '#7f93a9',
+      '--theme-focus-ring': 'rgba(124, 196, 255, 0.4)',
+    },
+  },
+  {
     id: 'bg-[#F3EEE3]',
     slug: 'paper-notebook',
     name: 'Light',

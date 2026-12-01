@@ -32,6 +32,10 @@ function renderBiDiText(text: string): React.ReactNode[] {
   if (!/[A-Za-z\=\×\*\/\+\-\^]/.test(normalized)) {
     return [normalized];
   }
+  // Isolation only matters inside right-to-left text; English sentences stay plain.
+  if (!/[\u0600-\u06FF]/.test(normalized)) {
+    return [normalized];
+  }
 
   // Matches:
   // 1. Parenthesized formulas e.g. (P_avg = 0.5 * P_max)
@@ -49,7 +53,7 @@ function renderBiDiText(text: string): React.ReactNode[] {
         <bdi
           key={`bdi-${idx}`}
           dir="ltr"
-          className="inline-block font-mono [unicode-bidi:isolate] font-bold text-indigo-200 mx-0.5 px-1 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/25"
+          className="smr-ltr"
         >
           {p}
         </bdi>

@@ -9,7 +9,7 @@ import {
   PaintBucket, LogOut, Download, Smartphone, Repeat, Bell, Monitor, Flame, 
   Cpu, AlertCircle, Mic, Camera, GraduationCap, BookOpen, Sparkles, Brain, 
   CheckSquare, Layers, FileText, Smile, ArrowLeft, Database, Target, Zap, 
-  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon 
+  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network, Search 
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import {
@@ -26,6 +26,12 @@ import { createClient } from '@/lib/supabase/client';
 import { VAPID_PUBLIC_KEY } from '@/lib/push-config';
 import type { Todo, Category, ListType, Subtask, Attachment } from '@/types/todo';
 import NoteExplorer from '@/components/study/NoteExplorer';
+import { DEMO, demoSession, installDemoBackend } from '@/lib/tasks/demo';
+import { applyMutation, type Mutation } from '@/lib/tasks/logic';
+import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
+import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
+import CommandPalette, { type Command } from '@/components/CommandPalette';
+import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
 import dynamic from 'next/dynamic';
 
 const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
@@ -392,6 +398,7 @@ export default function Home() {
 
   // Auth Effect with bulletproof Remember This Device persistence
   useEffect(() => {
+    if (DEMO) { installDemoBackend(); setSession(demoSession); setLoadingAuth(false); return; }
     supabase.auth.getSession().then(async ({ data }: any) => {
       const session = data?.session;
       if (!session && typeof window !== 'undefined' && localStorage.getItem('vibe_remember_device') !== 'false') {
@@ -1032,28 +1039,8 @@ export default function Home() {
     if (res.status === 401) return;
     const data = await res.json();
     
-    // Auto-clear logic: Clear completed tasks (non-habit) every 12 hours
-    const uid = session.user.id;
-    const lastClear = localStorage.getItem(`${uid}_lastClear`);
-    const now = Date.now();
-    const twelveHours = 12 * 60 * 60 * 1000;
-    
-    let currentTodos = data.todos;
-    
-    if (!lastClear || now - parseInt(lastClear) > twelveHours) {
-      const hasCompleted = currentTodos.some((t: any) => t.completed && !t.isHabit);
-      if (hasCompleted) {
-        await fetch('/api/data', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'CLEAR_COMPLETED' })
-        });
-        currentTodos = currentTodos.filter((t: any) => !t.completed || t.isHabit);
-      }
-      localStorage.setItem(`${uid}_lastClear`, now.toString());
-    }
-
-    setTodos(currentTodos);
+    // Completed tasks are kept (no more 12-hour auto-delete); the list UI collapses them instead.
+    setTodos(data.todos);
     
     let cats = data.categories || [];
     if (!cats.find((c: any) => c.id === 'default')) {
@@ -1075,8 +1062,10 @@ export default function Home() {
     }
   }, [session]);
 
+  const mutateSeqRef = useRef(0);
   const mutate = async (body: any) => {
     if (!session) return;
+    const seq = ++mutateSeqRef.current;
 
     // Durable Offline WAL logging before network fetch
     const mutationType: MutationType = body?.type?.includes('CATEGORY') ? 'MUTATE_CATEGORY' : 'MUTATE_TODO';
@@ -1107,6 +1096,8 @@ export default function Home() {
       }
 
       const data = await res.json();
+      // A newer edit is already on screen: don't let this older server copy undo it.
+      if (seq !== mutateSeqRef.current) return data;
       setTodos(data.todos);
       
       let cats = data.categories || [];
@@ -1348,6 +1339,69 @@ export default function Home() {
     await mutate({ type: 'DELETE_TODO', id });
     setTimeout(() => triggerMascot('idle', 'neutre'), 2500);
   };
+
+  // Instant edits: update the screen first, then sync (mutate reconciles with the server copy).
+  const optimistic = (body: Mutation) => {
+    setTodos(prev => applyMutation({ todos: prev, categories }, body).todos);
+    return mutate(body);
+  };
+  const quickAddTodo = (text: string) => {
+    triggerMascot('wide', 'surpris');
+    optimistic({ type: 'ADD_TODO', id: `tmp-${Date.now()}`, text, categoryId: activeTab === 'lists' ? activeCategory : 'default' });
+  };
+  const taskActions = useMemo<TaskActions>(() => ({
+    onToggle: (t) => (t.isHabit ? incrementHabit(t) : toggleTodo(t.id, t.completed)),
+    onDelete: (id) => deleteTodo(id),
+    onPriority: (id, priority) => { optimistic({ type: 'SET_PRIORITY', id, priority }); },
+    onDue: (id, dueDate) => { optimistic({ type: 'SET_DUE_DATE', id, dueDate }); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [todos, categories, activeCategory]);
+
+  const createList = async (name: string, type: ListType) => {
+    const newId = Date.now().toString();
+    setCategories(prev => [...prev, { id: newId, name, type }]);
+    const storedTypes = session?.user?.user_metadata?.listTypes || JSON.parse(localStorage.getItem(session?.user?.id + '_listTypes') || '{}');
+    storedTypes[newId] = type;
+    localStorage.setItem(session?.user?.id + '_listTypes', JSON.stringify(storedTypes));
+    if (!DEMO) supabase.auth.updateUser({ data: { listTypes: storedTypes } }).catch(console.error);
+    await mutate({ type: 'ADD_CATEGORY', name, categoryType: type, listType: type });
+  };
+  const setListType = async (id: string, type: ListType) => {
+    setCategories(prev => prev.map(c => (c.id === id ? { ...c, type } : c)));
+    const storedTypes = session?.user?.user_metadata?.listTypes || JSON.parse(localStorage.getItem(session?.user?.id + '_listTypes') || '{}');
+    storedTypes[id] = type;
+    localStorage.setItem(session?.user?.id + '_listTypes', JSON.stringify(storedTypes));
+    if (!DEMO) supabase.auth.updateUser({ data: { listTypes: storedTypes } }).catch(console.error);
+    await mutate({ type: 'UPDATE_CATEGORY', id, categoryType: type, listType: type });
+  };
+  const listActions: ListActions = {
+    onOpen: (c) => handleCategoryClick(c),
+    onRename: (id, name) => { setCategories(prev => prev.map(c => (c.id === id ? { ...c, name } : c))); mutate({ type: 'UPDATE_CATEGORY', id, name }); },
+    onSetType: setListType,
+    onDelete: (id) => deleteCategory(id),
+    onCreate: createList,
+  };
+
+  const paletteCommands = useMemo<Command[]>(() => {
+    const go = (tab: typeof activeTab) => () => { setSelectedNote(null); setShowQuizSession(false); setActiveTab(tab); if (tab === 'lists') setIsListView(true); };
+    const pages: Command[] = [
+      { id: 'p-home', label: 'Today', group: 'Pages', run: go('home') },
+      { id: 'p-lib', label: 'Library', group: 'Pages', run: go('library') },
+      { id: 'p-quiz', label: 'Quizzes', group: 'Pages', run: go('quizzes') },
+      { id: 'p-lists', label: 'All lists', group: 'Pages', keywords: 'tasks todo', run: go('lists') },
+      { id: 'p-due', label: 'Due today', group: 'Pages', keywords: 'overdue', run: go('today') },
+      { id: 'p-stats', label: 'Progress', group: 'Pages', keywords: 'stats streak', run: go('stats') },
+      { id: 'p-set', label: 'Settings', group: 'Pages', keywords: 'theme gemini key language', run: go('settings') },
+    ];
+    const lists: Command[] = categories.map(c => ({ id: `l-${c.id}`, label: c.name, group: 'Lists', hint: c.type === 'study' ? 'Study' : `${todos.filter(t => t.categoryId === c.id && !t.completed).length} open`,
+      run: () => { setSelectedNote(null); setShowQuizSession(false); setActiveTab('lists'); handleCategoryClick(c); } }));
+    const docs: Command[] = vaultNotes.map(n => ({ id: `d-${n.id}`, label: n.title, group: 'Documents', hint: n.folder, keywords: (n.tags || []).join(' '),
+      run: () => { setActiveTab('library'); setShowQuizSession(false); handleSelectNote(n); } }));
+    const tasks: Command[] = todos.filter(t => !t.completed).map(t => ({ id: `t-${t.id}`, label: t.text, group: 'Tasks', hint: categories.find(c => c.id === t.categoryId)?.name,
+      run: () => { const c = categories.find(x => x.id === t.categoryId); if (c) { setSelectedNote(null); setActiveTab('lists'); handleCategoryClick(c); } } }));
+    return [...pages, ...lists, ...docs, ...tasks];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories, todos, vaultNotes]);
 
   const filteredTodos = todos.filter(t => {
     if (activeTab === 'lists') return t.categoryId === activeCategory;
@@ -1704,7 +1758,8 @@ export default function Home() {
   };
 
   if (loadingAuth) {
-    return <div className={`min-h-screen ${bgTheme} flex flex-col items-center justify-center`}><BloubMascot keep size={96} state="idle" expression="heureux" shape={mascotShape} color={mascotColor} /><p className="mt-4 text-gray-500 text-sm font-medium animate-pulse">Loading...</p></div>;
+    // Server and first client render must match: nothing here may depend on localStorage.
+    return <div className="vs-boot" aria-busy="true"><span className="vs-boot-mark">V</span></div>;
   }
 
   if (!session) {
@@ -2160,6 +2215,9 @@ export default function Home() {
           <span className="vs-side-logo" aria-hidden="true">V</span>
           <span className="vs-side-name">Vibe Study</span>
         </div>
+        <button className="vs-side-search" onClick={() => window.dispatchEvent(new Event('vs:palette'))}>
+          <Search size={15} /><span>{locale === 'ar' ? 'بحث' : 'Search'}</span><kbd>Ctrl K</kbd>
+        </button>
         <nav className="vs-side-nav">
           {([
             ['home', <Clock key="i" size={16} />, locale === 'ar' ? 'اليوم' : 'Today'],
@@ -2175,7 +2233,7 @@ export default function Home() {
             </button>
           ))}
         </nav>
-        <div className="vs-side-label">{locale === 'ar' ? 'المواد' : 'Subjects'}</div>
+        <div className="vs-side-label">{locale === 'ar' ? 'القوائم' : 'Lists'}</div>
         <nav className="vs-side-nav vs-side-scroll">
           {categories.map(c => (
             <button key={c.id} className={`vs-side-item ${activeTab === 'lists' && !isListView && activeCategory === c.id ? 'is-on' : ''}`}
@@ -2184,7 +2242,7 @@ export default function Home() {
             </button>
           ))}
           <button className="vs-side-item is-muted" onClick={() => { setSelectedNote(null); setActiveTab('lists'); setIsListView(true); }}>
-            <Plus size={16} /><span>{locale === 'ar' ? 'مادة جديدة' : 'New subject'}</span>
+            <Plus size={16} /><span>{locale === 'ar' ? 'قائمة جديدة' : 'New list'}</span>
           </button>
         </nav>
         <div className="vs-side-foot">
@@ -2200,75 +2258,38 @@ export default function Home() {
         className="fixed top-0 left-1/2 -translate-x-1/2 w-[720px] max-w-[100vw] h-[380px] rounded-full blur-[120px] pointer-events-none opacity-25 sm:opacity-35 transition-all duration-700 -z-0"
         style={{ background: 'radial-gradient(circle, var(--theme-primary,#3b82f6) 0%, transparent 70%)' }}
       />
-      <main className={`w-full ${selectedNote ? 'max-w-[100vw] px-0 md:px-4' : (!isListView && activeTab === 'lists' && activeCatObj?.type === 'study') ? 'max-w-[100vw] px-2 sm:px-6' : (activeTab === 'home' || activeTab === 'library' || activeTab === 'quizzes') ? 'max-w-5xl px-4 pb-28' : (activeTab === 'settings' ? 'max-w-5xl px-4 pb-28' : activeTab === 'stats' ? 'max-w-5xl mx-auto px-4 md:px-8 pt-6 pb-28' : isListView ? 'max-w-md md:max-w-3xl lg:max-w-4xl px-4 sm:px-6' : 'max-w-md md:max-w-2xl px-4')} mx-auto ${selectedNote ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-[100dvh] pb-24'} flex flex-col relative transition-all duration-500`}>
+      <main className={`w-full ${selectedNote ? 'max-w-[100vw] px-0 md:px-4' : (!isListView && activeTab === 'lists' && activeCatObj?.type === 'study') ? 'max-w-[100vw] px-2 sm:px-6' : (activeTab === 'home' || activeTab === 'library' || activeTab === 'quizzes') ? 'max-w-5xl px-4 pb-28' : (activeTab === 'settings' ? 'max-w-5xl px-4 pb-28' : activeTab === 'stats' ? 'max-w-5xl mx-auto px-4 md:px-8 pt-6 pb-28' : 'max-w-5xl px-4 pb-28')} mx-auto ${selectedNote ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-[100dvh] pb-24'} flex flex-col relative transition-all duration-500`}>
         {/* Header */}
         {(activeTab === 'lists' || activeTab === 'today') && !selectedNote && (
-          <header className="pt-6 pb-2 px-2 relative z-30 transition-colors duration-500">
+          <header className="pt-6 pb-2 px-6 relative z-30 transition-colors duration-500">
             {activeTab === 'lists' && isListView ? (
-              /* Hero Header Banner for My Lists */
-              (() => {
-                const pending = todos.filter(x => !x.completed).length;
-                const done = todos.filter(x => x.completed).length;
-                const total = pending + done;
-                const pct = total ? Math.round((done / total) * 100) : 100;
-                const now = new Date();
-                const dateLine = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-                                return (
-                  <div className="vt-hero w-full flex items-end justify-between gap-4 px-5 pt-2 pb-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="vt-eyebrow">{dateLine}</p>
-                      <h1 className={`vt-hero-title font-display ${t.textPrimary}`}>My Lists</h1>
-                      <div className="mt-3 flex items-center gap-3 flex-wrap">
-                        <span className="vt-stat"><b>{categories.length}</b> lists</span>
-                        <span className="vt-stat"><b>{pending}</b> pending</span>
-                        <span className="vt-stat"><b>{done}</b> done</span>
-                      </div>
-                      <p className={`text-xs sm:text-sm mt-2 truncate ${t.textSecondary}`}>
-                        {pending === 0 ? "Welcome back! All tasks completed." : `Welcome back! ${pending} pending tasks.`}
-                      </p>
-                      <div className="vt-ruler mt-4" role="img" aria-label={`${pct}% of all tasks done`}>
-                        <div className="vt-ruler-body">
-                          {Array.from({ length: 21 }).map((_, k) => <i key={k} className={k % 5 === 0 ? 'big' : ''} style={{ left: `${k * 5}%` }} />)}
-                          <div className="vt-ruler-fill" style={{ width: `${pct}%` }} />
-                          <div className="vt-ruler-mark" style={{ left: `${pct}%` }}><b>{pct}%</b></div>
-                        </div>
-                        <div className="vt-ruler-scale"><span>0</span><span>50</span><span>100</span></div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()
-            ) : (
-              /* Regular Header for inside individual list or Today */
-              <div className="flex justify-between items-center py-3 px-5 rounded-2xl bg-[var(--theme-bg,#080b14)]/95 backdrop-blur-md border border-[var(--theme-border-subtle,rgba(255,255,255,0.08))]">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    {!isListView && activeTab === 'lists' && (
-                      <button 
-                        onClick={() => { setIsListView(true); setShowStudyExplorer(false); }}
-                        className="p-1.5 -ml-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors"
-                        title="Back to Lists"
-                      >
-                        <ArrowLeft size={18} />
-                      </button>
-                    )}
-                    <div>
-                      <h1 className={`text-2xl sm:text-3xl font-display font-bold tracking-tight transition-colors ${t.textPrimary}`}>
-                        {activeTab === 'lists' ? activeCatObj?.name : 'Today'}
-                      </h1>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        {!isListView && activeTab === 'lists' && activeCatObj?.type === 'study' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--theme-primary,#3b82f6)]/15 text-[var(--theme-primary,#3b82f6)] border border-[var(--theme-primary,#3b82f6)]/20">
-                            <GraduationCap size={12} /> Study
-                          </span>
-                        ) : (
-                          <p className={`text-xs font-mono transition-colors ${t.textSecondary}`}>{completedCount} of {totalCount} completed</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+              <div className="vs-head tk-head">
+                <div className="min-w-0">
+                  <h1 className="vs-h1">{locale === 'ar' ? 'القوائم' : 'Lists'}</h1>
+                  <p className="vs-lede"><b>{todos.filter(x => !x.completed).length}</b> open across <b>{categories.length}</b> lists</p>
                 </div>
-
+              </div>
+            ) : (
+              /* Header inside one list, or Today */
+              <div className="vs-head tk-head">
+                <div className="min-w-0">
+                  {!isListView && activeTab === 'lists' && (
+                    <button className="tk-back" onClick={() => { setIsListView(true); setShowStudyExplorer(false); }}>
+                      <ArrowLeft size={14} /> All lists
+                    </button>
+                  )}
+                  <h1 className="vs-h1">{activeTab === 'lists' ? activeCatObj?.name : 'Today'}</h1>
+                  <p className="vs-lede">
+                    {!isListView && activeTab === 'lists' && activeCatObj?.type === 'study'
+                      ? 'Study workspace'
+                      : totalCount ? <><b>{completedCount}</b> of <b>{totalCount}</b> done</> : 'No tasks yet'}
+                  </p>
+                  {totalCount > 0 && !(activeTab === 'lists' && activeCatObj?.type === 'study') && (
+                    <div className="tk-progress" role="progressbar" aria-valuenow={Math.round((completedCount / totalCount) * 100)} aria-valuemin={0} aria-valuemax={100}>
+                      <span style={{ width: `${(completedCount / totalCount) * 100}%` }} />
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </header>
@@ -2523,6 +2544,14 @@ export default function Home() {
                       </div>
                       <button type="button" onClick={handleSaveApiKey} className="vs-btn is-primary">{apiKeySaved ? tLang('saved') : tLang('save')}</button>
                     </div>
+                    {!geminiApiKey && <p className="st-hint">{ar ? 'احصل على مفتاح مجاني من Google AI Studio.' : 'Get a free key from Google AI Studio, then paste it here. It stays on your account.'} <a className="st-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com</a></p>}
+                  </div>
+                  <div className="st-field">
+                    <div className="st-field-head"><span>{ar ? 'النموذج' : 'Model'}</span><em>{ar ? 'للأسئلة والإجابات' : 'Used for quizzes and answers'}</em></div>
+                    <select className="st-select" defaultValue={typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.6-flash') : 'gemini-3.6-flash'}
+                      onChange={(e) => { try { localStorage.setItem('vibe_todos_gemini_model', e.target.value); } catch {} }}>
+                      {GEMINI_MODELS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
                   </div>
                 </section>
 
@@ -2619,7 +2648,7 @@ export default function Home() {
                   </div>
                 </section>
                 <section>
-                  <div className="vs-sec"><h2>Subjects</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>All →</button></div>
+                  <div className="vs-sec"><h2>Lists</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>All →</button></div>
                   <div className="vs-panel">
                     {categories.map(c => (
                       <button key={c.id} className="vs-row" onClick={() => { setActiveTab('lists'); handleCategoryClick(c); }}>
@@ -2683,227 +2712,7 @@ export default function Home() {
             </div>
           )
         ) : activeTab === 'lists' && isListView ? (
-          <div className="space-y-4">
-            <div className="vt-section-head flex items-center justify-between px-1">
-              <h2 className={`text-xs font-semibold uppercase tracking-wider ${t.textMuted}`}>Collections</h2>
-              <span className="text-[11px] font-mono text-zinc-500">{categories.length} lists</span>
-            </div>
-            <ul className="vt-grid grid grid-cols-1 sm:grid-cols-2 gap-3.5 relative">
-              <AnimatePresence mode="popLayout">
-              {categories.map(cat => {
-                const count = todos.filter(t => t.categoryId === cat.id && !t.completed).length;
-                const { shape: catShape, color: catColor } = getListMascot(cat, catSettings);
-                const isMenuOpen = listMenuId === cat.id;
-                const isEditing = editingListId === cat.id;
-                const dynCat = getDynamicMascotProps(catShape, catColor, count);
-                const isStudyList = cat.type === 'study';
-                const listTotal = todos.filter(t => t.categoryId === cat.id).length;
-                const listDone = listTotal - count;
-                const listPct = listTotal ? Math.round((listDone / listTotal) * 100) : 0;
-
-                return (
-                  <motion.li 
-                    layout
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -24, rotate: -1.5 }}
-                    transition={{ duration: 0.2 }}
-                    key={cat.id} 
-                    className="relative"
-                  >
-                    <div 
-                      className={`vt-card group flex flex-col justify-between rounded-2xl p-4 cursor-pointer transition-all ${t.card}`}
-                      data-type={isStudyList ? 'study' : 'todo'}
-                      onPointerDown={() => handleCategoryPressIn(cat)}
-                      onPointerUp={handleCategoryPressOut}
-                      onPointerLeave={handleCategoryPressOut}
-                      onClick={() => handleCategoryClick(cat)}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <div className="flex items-center gap-3.5">
-                          <div className="vs-list-icon">{cat.type === 'study' ? <BookOpen size={18} /> : <CheckSquare size={18} />}</div>
-                          <div className="flex flex-col">
-                            {isEditing ? (
-                              <form onSubmit={(e) => { e.preventDefault(); saveCategory(cat.id); }} onClick={e => e.stopPropagation()}>
-                                <input 
-                                  type="text" 
-                                  autoFocus 
-                                  value={editingListName} 
-                                  onChange={e => setEditingListName(e.target.value)} 
-                                  onBlur={() => saveCategory(cat.id)} 
-                                  onFocus={e => e.target.scrollIntoView({ behavior: 'smooth', block: 'center' })} 
-                                  className={`bg-transparent outline-none font-semibold text-lg ${t.textPrimary} border-b ${isDark ? 'border-slate-500' : 'border-gray-300'}`} 
-                                />
-                              </form>
-                            ) : (
-                              <span className={`font-semibold text-lg leading-snug ${t.textPrimary}`}>{cat.name}</span>
-                            )}
-                            <div className="flex items-center gap-1.5 mt-1">
-                              {isStudyList ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/5 text-[var(--theme-text-muted,#94a3b8)] border border-white/10">
-                                  <GraduationCap size={11} /> Study
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--theme-primary,#3b82f6)]/15 text-[var(--theme-primary,#3b82f6)] border border-[var(--theme-primary,#3b82f6)]/25">
-                                  <CheckSquare size={11} /> ToDo
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {isStudyList ? (
-                            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-300">
-                              Workspace
-                            </span>
-                          ) : (
-                            <span className="vt-count" title={`${count} pending`}>
-                              {count}
-                              <small>left</small>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {!isStudyList && (
-                        <div className="vt-progress mt-4" aria-label={`${listPct}% done`}>
-                          <div className="vt-progress-track"><div className="vt-progress-fill" style={{ width: `${listPct}%` }} /></div>
-                          <span>{listDone}/{listTotal}</span>
-                        </div>
-                      )}
-
-                      {/* Context Menu (Revealed on long press) */}
-                      <AnimatePresence>
-                        {isMenuOpen && (
-                          <motion.div 
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1, marginTop: 12 }}
-                            exit={{ height: 0, opacity: 0, marginTop: 0 }}
-                            className="overflow-hidden"
-                          >
-                            <div className={`flex flex-wrap gap-2 pt-3 border-t ${isDark ? 'border-slate-700' : 'border-gray-100'}`} onClick={e => e.stopPropagation()}>
-                              <button 
-                                onClick={() => { 
-                                  setEditingListId(cat.id); 
-                                  setEditingListName(cat.name); 
-                                  setEditingListType(cat.type || 'todo');
-                                  setListMenuId(null); 
-                                }} 
-                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${isDark ? 'bg-slate-700 text-slate-200 hover:bg-slate-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-                              >
-                                <Edit2 size={14}/> Rename
-                              </button>
-                              
-                              <button 
-                                onClick={async () => {
-                                  const nextType: ListType = cat.type === 'study' ? 'todo' : 'study';
-                                  // Optimistically update local state
-                                  setCategories(prev => prev.map(c => c.id === cat.id ? { ...c, type: nextType } : c));
-                                  // Persist to localStorage as fallback
-                                  const storedTypes = session?.user?.user_metadata?.listTypes || JSON.parse(localStorage.getItem(session?.user?.id + '_listTypes') || '{}');
-                                  storedTypes[cat.id] = nextType;
-                                  localStorage.setItem(session?.user?.id + '_listTypes', JSON.stringify(storedTypes)); supabase.auth.updateUser({ data: { listTypes: storedTypes } }).catch(console.error);
-                                  await mutate({ 
-                                    type: 'UPDATE_CATEGORY', 
-                                    id: cat.id, 
-                                    categoryType: nextType,
-                                    listType: nextType
-                                  });
-                                  setListMenuId(null);
-                                }} 
-                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${
-                                  cat.type === 'study'
-                                    ? isDark ? 'bg-blue-950/40 text-blue-300 hover:bg-blue-950/60' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                                    : isDark ? 'bg-purple-950/40 text-purple-300 hover:bg-purple-950/60' : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
-                                }`}
-                              >
-                                {cat.type === 'study' ? (
-                                  <><CheckSquare size={14} /> To ToDo</>
-                                ) : (
-                                  <><GraduationCap size={14} /> To Study</>
-                                )}
-                              </button>
-
-                              {cat.id !== 'default' && (
-                                <button 
-                                  onClick={() => deleteCategory(cat.id)} 
-                                  className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-red-100 text-red-600 hover:bg-red-200 transition-colors"
-                                >
-                                  <Trash2 size={14}/> Delete
-                                </button>
-                              )}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  </motion.li>
-                );
-              })}
-              </AnimatePresence>
-            </ul>
-
-            {/* Create Category Form with List Type Selector */}
-            <div className={`p-4 rounded-2xl border transition-all ${t.card} mt-6`}>
-              <div className="flex items-center justify-between mb-3">
-                <span className={`text-[11px] font-bold uppercase tracking-wider ${t.textMuted}`}>Create New List</span>
-                <div className="flex items-center gap-1 bg-zinc-900 border border-white/10 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setNewCatType('todo')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      newCatType === 'todo'
-                        ? 'bg-[var(--theme-primary,#3b82f6)] text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <CheckSquare size={13} />
-                    ToDo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewCatType('study')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      newCatType === 'study'
-                        ? 'bg-[var(--theme-primary,#3b82f6)] text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <GraduationCap size={13} />
-                    Study
-                  </button>
-                </div>
-              </div>
-              <form onSubmit={addCategory} className="flex items-center gap-2">
-                <input 
-                  type="text" 
-                  value={newCatText} 
-                  onChange={e => setNewCatText(e.target.value)}
-                  onFocus={(e) => {
-                    if (heroShape === 'soleil') {
-                      triggerMascot('idle', 'attentif', true);
-                    } else {
-                      triggerMascot('thinking', 'curieux', true);
-                    }
-                    e.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }}
-                  onBlur={() => {
-                    triggerMascot('idle', 'neutre');
-                  }}
-                  placeholder={newCatType === 'study' ? 'New Study List (e.g. AI Concepts, Exam Prep)...' : 'New ToDo List (e.g. Work, Gym)...'} 
-                  className={`flex-1 rounded-xl px-4 py-2.5 text-sm focus:outline-none transition-all ${t.input}`} 
-                />
-                <button 
-                  type="submit" 
-                  disabled={!newCatText.trim() || isSubmitting} 
-                  className="p-2.5 rounded-xl text-white font-semibold shadow-md transition-all disabled:opacity-50 active:scale-95 bg-[var(--theme-primary,#3b82f6)] hover:brightness-110"
-                >
-                  <Plus size={18}/>
-                </button>
-              </form>
-            </div>
-          </div>
+          <ListsOverview categories={categories} todos={todos} actions={listActions} />
         ) : activeTab === 'stats' ? (
           (() => {
             const done = todos.filter(td => td.completed).length;
@@ -2959,52 +2768,9 @@ export default function Home() {
           ) : activeTab === 'lists' && !isListView ? (
             /* Main Workspace View: Branching based on List Type (Study vs ToDo) */
             <div className={selectedNote ? "h-full flex flex-col min-h-0 flex-1" : ""}>
-            {!selectedNote && activeTab === "lists" && !isListView && (
-               <div className="mb-4 flex items-center gap-2 text-xs font-medium text-[var(--theme-text-muted)]">
-                 <button 
-                   onClick={() => { setIsListView(true); setShowStudyExplorer(false); }} 
-                   className="hover:text-[var(--theme-text-primary)] transition-colors"
-                 >
-                   <span>Lists</span>
-                 </button>
-                 <span>/</span>
-                 <button 
-                   onClick={() => setShowStudyExplorer(false)} 
-                   className={`transition-colors ${showStudyExplorer ? 'hover:text-[var(--theme-text-primary)] text-[var(--theme-text-muted)]' : 'text-[var(--theme-primary,#3b82f6)] font-semibold'}`}
-                 >
-                   {activeCatObj.name || 'Brain'}
-                 </button>
-                 {showStudyExplorer && (
-                   <>
-                     <span>/</span>
-                     <span className="text-[var(--theme-primary,#3b82f6)] font-semibold">Cloud Vault</span>
-                   </>
-                 )}
-               </div>
-            )}
-
             {/* Study Workspace Scaffold for categories with type === 'study' */}
             {activeTab === 'lists' && activeCatObj.type === 'study' ? (
               <div className={selectedNote ? "h-full flex flex-col min-h-0 flex-1" : "space-y-5"}>
-                {/* Study Hub Hero Card - Hide when deep inside a view */}
-                {!selectedNote && !showStudyExplorer && !showGraphView && (
-                  <div className={`p-5 rounded-2xl border transition-all ${t.card} relative overflow-hidden`}>
-                    <div className="flex items-center gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className={`text-lg font-bold truncate ${t.textPrimary}`}>{activeCatObj.name}</h3>
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/5 text-[var(--theme-text-muted,#94a3b8)] border border-white/10">
-                            Cloud Vault
-                          </span>
-                        </div>
-                        <p className={`text-xs mt-1 leading-relaxed ${t.textSecondary}`}>
-                          Interactive study workspace & AI quiz generator
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 {/* Study UI: Side-by-Side Dual-Pane Study View (PDF on Left, Quiz on Right) */}
                 {selectedNote && showQuizSession ? (
                   <div className={`h-full flex flex-col flex-1 min-h-0 rounded-3xl overflow-hidden border shadow-2xl transition-all animate-in fade-in zoom-in-95 duration-500 relative ${
@@ -3096,10 +2862,8 @@ export default function Home() {
                     />
                   </div>
                 ) : showGraphView ? (
-                  <div className={`h-[600px] rounded-3xl overflow-hidden border transition-all animate-in fade-in zoom-in-95 duration-500 relative ${isDark ? 'border-slate-800' : 'border-gray-200'}`}>
-                    <button onClick={() => setShowGraphView(false)} className="absolute top-4 left-4 z-50 bg-black/60 hover:bg-black/80 px-3 py-1.5 flex items-center gap-2 rounded-xl text-white text-xs font-bold  transition-all shadow-xl">
-                      <ChevronRight className="rotate-180" size={14} /> Back to Hub
-                    </button>
+                  <div className="vs-panel sh-graph">
+                    <button className="tk-back sh-graph-back" onClick={() => setShowGraphView(false)}><ArrowLeft size={14} /> {activeCatObj.name}</button>
                     <NoteGraph 
                       userId={session?.user?.id} 
                       isDark={isDark} 
@@ -3111,13 +2875,10 @@ export default function Home() {
                     />
                   </div>
                 ) : showStudyExplorer ? (
-                  <div className={`flex flex-col h-[600px] border rounded-3xl overflow-hidden transition-all animate-in fade-in zoom-in-95 duration-500 ${t.card}`}>
-                    <div className="p-3 border-b flex items-center justify-between border-[var(--theme-border-subtle)] bg-[var(--theme-surface-subtle)]">
-                      <div className="flex items-center gap-2">
-                        <Database size={15} className="text-[var(--theme-primary,#3b82f6)]" />
-                        <span className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-primary)]">Cloud Vault Documents</span>
-                      </div>
-                      <span className="text-[11px] font-medium text-[var(--theme-text-muted)]">Supabase Brain</span>
+                  <div className="vs-panel sh-explorer">
+                    <div className="sh-bar">
+                      <button className="tk-back" onClick={() => setShowStudyExplorer(false)}><ArrowLeft size={14} /> {activeCatObj.name}</button>
+                      <span>Upload, sync or open a document</span>
                     </div>
                     <div className="flex-1 overflow-hidden">
                       <NoteExplorer 
@@ -3130,306 +2891,63 @@ export default function Home() {
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {/* Vault Notes Tile */}
-                    <button 
-                      onClick={() => setShowStudyExplorer(true)}
-                      className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}
-                    >
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-[var(--theme-primary,#3b82f6)]/10 text-[var(--theme-primary,#3b82f6)] flex items-center justify-center mb-2.5 transition-transform group-hover:scale-110 group-hover:rotate-3">
-                          <Brain size={18} />
-                        </div>
-                        <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Vault Notes</h4>
-                        <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                          Scan and browse Markdown notes, frontmatter tags, and wikilinks.
-                        </p>
-                      </div>
-                      <div className="mt-3 w-full pt-2.5 border-t border-dashed border-gray-200 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-[var(--theme-primary,#3b82f6)]">
-                        <span>Cloud Vault</span>
-                        <ChevronRight size={14} className="transition-transform group-hover:translate-x-1" />
-                      </div>
-                    </button>
-
-                    {/* AI Quizzing Tile */}
-                    <button 
-                      onClick={() => setShowStudyExplorer(true)}
-                      className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}
-                    >
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-violet-500/10 text-violet-400 flex items-center justify-center mb-2.5 transition-transform group-hover:scale-110 group-hover:-rotate-3">
-                          <Sparkles size={18} />
-                        </div>
-                        <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>NotebookLM AI Quiz</h4>
-                        <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                          Generate interactive multi-choice quizzes and flashcards with Gemini.
-                        </p>
-                      </div>
-                      <div className="mt-3 w-full pt-2.5 border-t border-dashed border-gray-200 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-[var(--theme-text-muted)] group-hover:text-[var(--theme-primary,#3b82f6)] transition-colors">
-                        <span>Select a Note First</span>
-                        <ChevronRight size={14} className="transition-transform group-hover:translate-x-1" />
-                      </div>
-                    </button>
-
-                    {/* Upload Book Tile */}
-                    <label className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}>
-                      <input 
-                        type="file" 
-                        accept=".txt,.md,.csv" 
-                        className="hidden" 
-                        onChange={(e) => {
+                  <div className="sh-hub">
+                    <div className="sh-actions">
+                      <button className="vs-btn is-primary" onClick={() => setShowStudyExplorer(true)}><Plus size={14} /> Add or sync documents</button>
+                      <button className="vs-btn" onClick={() => setShowGraphView(true)}><Network size={14} /> Graph</button>
+                      <label className="vs-btn">
+                        <FileText size={14} /> Open a text file
+                        <input type="file" accept=".txt,.md,.csv" hidden onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          triggerMascot('thinking', 'curieux', true);
                           const reader = new FileReader();
                           reader.onload = (ev) => {
                             const text = ev.target?.result as string;
-                            setSelectedNote({
-                              id: file.name,
-                              title: file.name.replace(/\.[^/.]+$/, ""),
-                              relativePath: file.name,
-                              absolutePath: file.name,
-                              folder: "Uploads",
-                              frontmatter: {},
-                              tags: [],
-                              headings: [],
-                              wikilinks: [],
-                              rawContent: text,
-                              bodyContent: text,
-                              wordCount: text.split(/\s+/).length,
-                              lastModifiedMs: file.lastModified
-                            });
-                            setShowStudyExplorer(false);
-                            triggerMascot('idle', 'heureux');
+                            setSelectedNote({ id: file.name, title: file.name.replace(/\.[^/.]+$/, ''), relativePath: file.name, absolutePath: file.name, folder: 'Uploads', frontmatter: {}, tags: [], headings: [], wikilinks: [], rawContent: text, bodyContent: text, wordCount: text.split(/\s+/).length, lastModifiedMs: file.lastModified });
                           };
                           reader.readAsText(file);
-                        }} 
-                      />
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110 group-hover:rotate-3 mb-2.5">
-                          <FileText size={18} />
-                        </div>
-                        <div>
-                          <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Upload Book</h4>
-                          <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                            Upload any .txt or .md book.
-                          </p>
-                        </div>
-                      </div>
-                    </label>
-
-                    {/* Visual Graph Tile */}
-                    <button 
-                      onClick={() => setShowGraphView(true)}
-                      className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}
-                    >
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-400 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110 group-hover:rotate-3 mb-2.5">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
-                        </div>
-                        <div>
-                          <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Visual Graph</h4>
-                          <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                            2D map of your Brain.
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  </div>
-                )}
-
-                {(!selectedNote && !showGraphView && !showQuizSession && !showStudyExplorer) && (
-                  <div className={`p-8 rounded-3xl border border-dashed text-center flex flex-col items-center justify-center ${isDark ? 'border-slate-800 bg-slate-900/30' : 'border-gray-200 bg-gray-50/50'}`}>
-                    <div className="w-14 h-14 rounded-full bg-[var(--theme-primary,#3b82f6)]/10 text-[var(--theme-primary,#3b82f6)] flex items-center justify-center mb-3.5">
-                      <GraduationCap size={28} />
+                        }} />
+                      </label>
                     </div>
-                    <h3 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Ready for Study Session</h3>
-                    <p className={`text-xs max-w-xs mb-4 leading-relaxed ${t.textMuted}`}>
-                       Explore your cloud Obsidian notes or launch an AI quiz session to test your retention and master concepts.
-                    </p>
-                    <button 
-                      type="button" 
-                      onClick={() => {
-                        setShowStudyExplorer(true);
-                        triggerMascot('idle', 'fier');
-                      }} 
-                      className="px-4 py-2 rounded-xl bg-[var(--theme-primary,#3b82f6)] text-white text-xs font-semibold hover:brightness-110 shadow-md shadow-[var(--theme-primary,#3b82f6)]/25 transition-all active:scale-95 flex items-center gap-1.5"
-                    >
-                      <Sparkles size={13} />
-                      Study with Bloub
-                    </button>
+                    {(() => {
+                      const folder = activeCatObj.vaultFolder;
+                      const tags = activeCatObj.studyTags || [];
+                      const docs = vaultNotes
+                        .filter(n => (!folder || (n.folder || '').startsWith(folder)) && (!tags.length || (n.tags || []).some(tg => tags.includes(tg))))
+                        .sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0));
+                      return docs.length ? (
+                        <div className="vs-panel">{docs.map(n => (
+                          <div key={n.id} className="sh-doc">
+                            <button className="vs-row" onClick={() => { setShowQuizSession(false); handleSelectNote(n); }}>
+                              {vsIsPdf(n) ? <FileText size={16} className="vs-chev" /> : <BookOpen size={16} className="vs-chev" />}
+                              <span className="vs-row-main"><span className="vs-row-title">{n.title}</span><span className="vs-row-sub">{[n.folder, n.wordCount ? `${n.wordCount.toLocaleString()} words` : ''].filter(Boolean).join(' · ')}</span></span>
+                            </button>
+                            <button className="vs-btn sh-quiz" onClick={() => { handleSelectNote(n); setShowQuizSession(true); }} disabled={!geminiApiKey} title={geminiApiKey ? 'Quiz yourself on this' : 'Add a Gemini key in Settings first'}>Quiz</button>
+                          </div>
+                        ))}</div>
+                      ) : (
+                        <p className="tk-empty">No documents in {activeCatObj.name} yet. Add a PDF or a note, or sync your Obsidian vault.</p>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
             ) : (
-              /* Classic ToDo Task List View */
-              <div>
-                {/* Add Task FAB */}
-                <button
-                  onClick={() => setShowAddModal(true)}
-                  className="pn-fab fixed bottom-24 right-6 sm:right-[calc(50%-13rem)] w-14 h-14 bg-[var(--theme-primary,#3b82f6)] text-white rounded-full shadow-xl shadow-[var(--theme-primary,#3b82f6)]/30 flex items-center justify-center hover:brightness-110 transition-all hover:scale-105 active:scale-95 z-40"
-                >
-                  <Plus size={28} />
-                </button>
-
-                <ul className="space-y-3 pb-8 relative">
-                  <AnimatePresence mode="popLayout">
-                  {filteredTodos.length === 0 && (
-                    <motion.li layout initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="py-6">
-                      <div className={`p-6 rounded-2xl border border-dashed text-center flex flex-col items-center justify-center transition-all ${isDark ? 'border-zinc-800 bg-zinc-900/20' : 'border-gray-200 bg-gray-50/50'}`}>
-                        <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 mb-2.5">
-                          <CheckCircle2 size={18} className="text-emerald-400" />
-                        </div>
-                        <h4 className={`text-sm font-semibold mb-0.5 ${t.textPrimary}`}>No tasks remaining</h4>
-                        <p className={`text-xs ${t.textMuted}`}>You&apos;re clear for today — all caught up!</p>
-                      </div>
-                    </motion.li>
-                  )}
-                  {filteredTodos
-                    .slice()
-                    .sort((a, b) => Number(b.id) - Number(a.id))
-                    .map(todo => {
-                      const isExpanded = expandedTask === todo.id;
-                      const isOverdue = !todo.completed && todo.dueDate && new Date(todo.dueDate) < new Date();
-
-                      return (
-                        <motion.li 
-                          layout
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, x: -24, rotate: -1.5 }}
-                          transition={{ duration: 0.2 }}
-                          key={todo.id}
-                          data-late={isOverdue && !todo.completed ? '1' : undefined} className={`pn-task rounded-2xl border transition-all duration-200 overflow-hidden ${todo.completed ? t.cardMuted + ' opacity-60' : isOverdue ? (isDark ? 'bg-red-950/30 border-red-900 shadow-red-900/20' : 'bg-red-50 border-red-200 shadow-red-100') : t.card}`}
-                        >
-                          <div className="flex items-center gap-3 px-4 py-3.5">
-                            {todo.isHabit ? (
-                              <button onClick={() => incrementHabit(todo)} className="flex-shrink-0">
-                                {todo.completed ? (
-                                  <CheckCircle2 size={22} className={isDark ? "text-slate-500" : "text-gray-800"} />
-                                ) : (
-                                  <div className={`w-8 h-8 rounded-full border flex items-center justify-center text-[10px] font-black transition-all active:scale-90 ${
-                                    isDark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-gray-200 bg-gray-50 text-gray-700'
-                                  }`}>
-                                    {(todo.habitCompletedCount || 0)}/{(todo.habitFrequency || 1)}
-                                  </div>
-                                )}
-                              </button>
-                            ) : (
-                              <button onClick={() => toggleTodo(todo.id, todo.completed)} data-on={todo.completed ? '1' : undefined} data-late={isOverdue ? '1' : undefined} aria-label={todo.completed ? 'Mark as not done' : 'Mark as done'} className="pn-check flex-shrink-0">
-                                {todo.completed
-                                  ? <CheckCircle2 size={22} className={isDark ? "text-slate-500" : "text-gray-800"} />
-                                  : <Circle size={22} className={isOverdue ? 'text-red-400' : isDark ? 'text-slate-600' : 'text-gray-300'} />
-                                }
-                              </button>
-                            )}
-
-                            <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setExpandedTask(isExpanded ? null : todo.id)}>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p dir="auto" className={`text-sm font-medium ${isExpanded ? 'break-words whitespace-normal' : 'truncate'} ${todo.completed ? 'line-through ' + t.textMuted : isOverdue ? 'text-red-500' : t.textPrimary}`}>
-                                  {todo.text}
-                                </p>
-                                {todo.attachments && todo.attachments.length > 0 && (
-                                  <div className="flex gap-2 w-full mt-2 overflow-x-auto custom-scrollbar pb-1">
-                                    {todo.attachments.map((att, i) => (
-                                      <div key={i} className="flex-shrink-0 relative rounded-xl overflow-hidden bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 h-24 w-24 flex items-center justify-center">
-                                        {att.type === 'image' && <img src={att.url} className="object-cover w-full h-full" alt="attachment" />}
-                                        {att.type === 'video' && <video src={att.url} controls className="object-cover w-full h-full" />}
-                                        {att.type === 'audio' && (
-                                          <div className="flex flex-col items-center justify-center gap-1 w-full h-full">
-                                            <Mic size={24} className="text-blue-500" />
-                                            <audio src={att.url} controls className="h-6 w-20 scale-75 transform origin-center" />
-                                          </div>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                                {todo.isHabit && (todo.habitStreak || 0) > 0 && (
-                                  <span className="flex-shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400">
-                                    <Flame size={10} className="fill-current text-orange-500" />
-                                    {todo.habitStreak}d
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                {todo.isHabit ? (
-                                  <span className={`text-[10px] flex items-center gap-1 ${t.textMuted}`}>
-                                    <Repeat size={10} />
-                                    {todo.habitDays && todo.habitDays.length > 0 ? todo.habitDays.join(', ') : 'Every day'}
-                                  </span>
-                                ) : (
-                                  todo.dueDate && (
-                                    <span className={`text-xs flex items-center gap-1 ${isOverdue ? 'text-red-400 font-semibold' : t.textMuted}`}>
-                                      {isOverdue && <AlertCircle size={12} className="text-red-400" />}
-                                      {isOverdue ? 'Overdue ' : ''}
-                                      {new Date(todo.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                                    </span>
-                                  )
-                                )}
-                              </div>
-                            </div>
-
-                            {todo.priority && (
-                              <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: PRIORITY_COLOR[todo.priority] }} />
-                            )}
-
-                            <button onClick={() => setExpandedTask(isExpanded ? null : todo.id)} className={`transition-colors flex-shrink-0 ${isDark ? 'text-slate-500 hover:text-slate-300' : 'text-gray-300 hover:text-gray-500'}`}>
-                              {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                            </button>
-
-                            <button onClick={() => deleteTodo(todo.id)} className="text-gray-300 hover:text-red-400 transition-colors flex-shrink-0">
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-
-                          {isExpanded && (
-                            <div className={`border-t px-4 py-3 space-y-3 ${isDark ? 'border-slate-700/50' : 'border-gray-100'}`}>
-                              <div className="flex items-center gap-2">
-                                <Flag size={14} className={t.textMuted} />
-                                <span className={`text-xs mr-1 ${t.textMuted}`}>Priority:</span>
-                                {(['high', 'medium', 'low'] as const).map(p => (
-                                  <button key={p}
-                                    data-on={todo.priority === p ? '1' : undefined}
-                                    data-p={p}
-                                    onClick={() => mutate({ type: 'SET_PRIORITY', id: todo.id, priority: p }).then(d => { if (d) { setTodos(d.todos); setCategories(d.categories); } })}
-                                    className={`pn-prio px-2 py-0.5 rounded-full text-xs font-medium transition-all border ${
-                                      todo.priority === p ? 'text-white border-transparent' : isDark ? 'text-slate-400 border-slate-700' : 'text-gray-500 border-gray-200'
-                                    }`}
-                                    style={todo.priority === p ? { backgroundColor: PRIORITY_COLOR[p] } : {}}
-                                  >
-                                    {PRIORITY_LABEL[p]}
-                                  </button>
-                                ))}
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <Calendar size={14} className={t.textMuted} />
-                                <span className={`text-xs ${t.textMuted}`}>Due:</span>
-                                <input type="date"
-                                  value={todo.dueDate ? todo.dueDate.split('T')[0] : ''}
-                                  onChange={e => mutate({ type: 'SET_DUE_DATE', id: todo.id, dueDate: e.target.value }).then(d => { if (d) { setTodos(d.todos); setCategories(d.categories); } })}
-                                  className={`text-xs rounded-lg px-2 py-1 outline-none ${t.input}`}
-                                />
-                                {todo.dueDate && (
-                                  <button onClick={() => mutate({ type: 'SET_DUE_DATE', id: todo.id, dueDate: null }).then(d => { if (d) { setTodos(d.todos); setCategories(d.categories); } })}
-                                    className={`hover:text-red-400 ${t.textMuted}`}><X size={12} /></button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </motion.li>
-                      );
-                    })}
-                  </AnimatePresence>
-                </ul>
-              </div>
+              /* ToDo list view */
+              <TaskList
+                todos={filteredTodos}
+                actions={taskActions}
+                onQuickAdd={quickAddTodo}
+                onOpenComposer={() => setShowAddModal(true)}
+              />
             )}
           </div>
         ) : null}
       </div>
       )}
       
+      <CommandPalette commands={paletteCommands} onAddTask={(text) => optimistic({ type: 'ADD_TODO', id: `tmp-${Date.now()}`, text, categoryId: activeTab === 'lists' && !isListView ? activeCategory : 'default' })} />
+
       {/* Bottom Navigation */}
       {(() => {
         const activeColorHex = COLORS.find(c => c.id === mascotColor)?.hex;

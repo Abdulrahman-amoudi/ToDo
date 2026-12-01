@@ -337,6 +337,11 @@ export function reverseArabicGraphemes(text: string): string {
  * Reverses visual-order Arabic character sequences to logical sequence while keeping
  * embedded LTR runs (numbers, Latin words) in their native left-to-right order.
  */
+/** Optional faster implementation (Rust/WASM, see arabic-wasm.ts). Returns null when it can't guarantee an identical result. */
+let fastReorder: ((text: string) => string | null) | null = null;
+export function setFastReorder(fn: ((text: string) => string | null) | null) { fastReorder = fn; }
+const reorderLine = (text: string): string => (fastReorder && fastReorder(text)) ?? reorderVisualToLogicalArabic(text);
+
 export function reorderVisualToLogicalArabic(text: string): string {
   if (!text || !isArabicText(text)) {
     return text;
@@ -946,7 +951,7 @@ export function buildProcessedLine(items: ProcessedTextItem[]): ProcessedTextLin
   if (items.length === 1) {
     const item = items[0];
     const rawStr = item.str || '';
-    const fullText = (item.isArabic ? reorderVisualToLogicalArabic(rawStr) : rawStr).trim();
+    const fullText = (item.isArabic ? reorderLine(rawStr) : rawStr).trim();
     return {
       items,
       fullText,
@@ -1007,7 +1012,7 @@ export function buildProcessedLine(items: ProcessedTextItem[]): ProcessedTextLin
   }
 
   const rawJoined = textParts.join(' ').replace(/\s+/g, ' ').trim();
-  const fullText = hasArabic ? reorderVisualToLogicalArabic(rawJoined) : rawJoined;
+  const fullText = hasArabic ? reorderLine(rawJoined) : rawJoined;
   const dir: 'rtl' | 'ltr' = hasArabic ? 'rtl' : 'ltr';
   const rawHeight = maxBottom > minTop ? maxBottom - minTop : medianHeight;
 

@@ -36,9 +36,9 @@ export const THEMES = [
 ];
 
 export const GEMINI_MODELS = [
-  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash (Recommended - Ultra-Fast & High Reliability)' },
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Latest Preview)' },
-  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite (Rapid & Lightweight)' },
+  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash (recommended)' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (preview)' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite (fastest)' },
   { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash Preview' }
 ];
 
