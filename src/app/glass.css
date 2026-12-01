@@ -21,13 +21,6 @@ html[data-theme]{
   --vs-line:color-mix(in oklab,var(--theme-text-primary) 8%,transparent);
   --vs-hover:color-mix(in oklab,var(--theme-text-primary) 6%,transparent);
 }
-html[data-theme] body{
-  background:
-    radial-gradient(900px 600px at 85% -10%,color-mix(in oklab,var(--theme-primary) 26%,transparent),transparent 70%),
-    radial-gradient(800px 700px at -10% 110%,color-mix(in oklab,var(--theme-primary) 16%,transparent),transparent 70%),
-    var(--theme-bg)!important;
-  background-attachment:fixed!important;
-}
 
 /* ---------- glass surfaces ---------- */
 html[data-theme] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){
@@ -362,3 +355,28 @@ html[data-theme] .st-nav{top:28px!important}
 /* the "Ask AI" input had the global boxed-input style inside its own box */
 html[data-theme] .rd-ask input,html[data-theme] .np-ask input{border:0!important;box-shadow:none!important}
 html[data-theme] input.np-ask-in.tk-in:not([type=checkbox]):not([type=radio]),html[data-theme] input.np-ask-in.tk-in:not([type=checkbox]):not([type=radio]):focus{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;height:36px}
+
+/* =================== living backdrop (never a flat background) ===================
+   ::after = three slow colour pools from the theme (primary, a hue-shifted partner, a warm accent)
+   ::before = a faint dot grid that fades out toward the edges, plus film grain
+   Gradients only and static: a moving layer would force every glass panel to re-blur each frame. */
+html[data-theme] body::after,html[data-theme] body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
+html[data-theme] body::after{
+  --c1:var(--theme-primary);
+  --c2:oklch(from var(--theme-primary) l c calc(h + 70));
+  --c3:oklch(from var(--theme-primary) calc(l + .05) c calc(h - 120));
+  background:
+    radial-gradient(42vmax 34vmax at 82% 8%,color-mix(in oklab,var(--c1) 30%,transparent),transparent 70%),
+    radial-gradient(38vmax 30vmax at 12% 88%,color-mix(in oklab,var(--c2) 22%,transparent),transparent 70%),
+    radial-gradient(30vmax 24vmax at 55% 55%,color-mix(in oklab,var(--c3) 10%,transparent),transparent 70%);
+}
+html[data-theme] body::before{
+  z-index:-1;
+  background-image:
+    radial-gradient(color-mix(in oklab,var(--theme-text-primary) 16%,transparent) 1px,transparent 1.4px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+  background-size:26px 26px,160px 160px;
+  -webkit-mask-image:radial-gradient(120% 90% at 60% 30%,#000 30%,transparent 85%);mask-image:radial-gradient(120% 90% at 60% 30%,#000 30%,transparent 85%);
+  opacity:.55;mix-blend-mode:soft-light;
+}
+html[data-theme] body.antialiased{background:transparent!important}
