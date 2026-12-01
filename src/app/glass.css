@@ -392,3 +392,15 @@ html[data-theme][data-look="glass"] body::before{
   opacity:.55;mix-blend-mode:soft-light;
 }
 html[data-theme][data-look="glass"] body.antialiased{background:transparent!important}
+
+/* =================== PDF find (PdfNotebookViewer) =================== */
+html[data-theme] .rd-find{position:absolute;z-index:45;right:16px;top:12px;width:min(360px,calc(100% - 32px));border-radius:12px;background:var(--theme-bg);box-shadow:var(--vs-menu-shadow);font-family:var(--vs-sans);color:var(--vs-text);overflow:hidden;animation:fr-in .15s ease both}
+html[data-theme] .rd-find-input{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;color:var(--vs-muted)}
+html[data-theme] .rd-find-input input:not([type=checkbox]):not([type=radio]),html[data-theme] .rd-find-input input:not([type=checkbox]):not([type=radio]):focus{flex:1;height:32px;border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;font:500 14px var(--vs-sans);color:var(--vs-text)!important}
+html[data-theme] .rd-find-list{max-height:min(360px,50vh);overflow-y:auto;border-top:1px solid var(--vs-line);padding:4px}
+html[data-theme] .rd-find-list button{display:flex;gap:10px;width:100%;padding:8px;border:0;border-radius:8px;background:none;color:var(--vs-text);text-align:start;font:500 13px/1.4 var(--vs-sans);cursor:pointer}
+html[data-theme] .rd-find-list button:hover,html[data-theme] .rd-find-list button.is-on{background:var(--vs-hover)}
+html[data-theme] .rd-find-list b{flex:none;width:40px;color:var(--vs-muted);font-weight:600;font-variant-numeric:tabular-nums}
+html[data-theme] .rd-find-list span{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+html[data-theme] .rd-find-note{margin:0;padding:10px;color:var(--vs-muted);font:500 13px var(--vs-sans)}
+html[data-theme] .rd-icon.is-on{background:var(--vs-hover);color:var(--vs-text)}

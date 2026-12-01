@@ -7,6 +7,8 @@ import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import ArabicTextLayer from './ArabicTextLayer';
 import NotesPanel from './NotesPanel';
+import { usePdfReaderUX, findInPages } from './usePdfReaderUX';
+import { Search as SearchIcon, X as CloseIcon } from 'lucide-react';
 import { ChevronLeft, ChevronRight, PenTool, Save, Check, Highlighter, Type, MousePointer2, ZoomIn, ZoomOut, Eraser, Undo2, Sidebar, Hand, Eye, EyeOff, Square, Baseline, Maximize2, Sparkles, BookOpen, HelpCircle, PanelLeftOpen, PanelRightOpen, Minimize2, PanelRight, MonitorSmartphone } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { updateFrontmatterField } from '@/lib/obsidian/parser';
@@ -709,6 +711,23 @@ export default function PdfNotebookViewer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Reader comfort: remembered position, keyboard, scroll-to-turn, find in document
+  const canvasScrollRef = useRef<HTMLDivElement>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findIndexing, setFindIndexing] = useState(false);
+  const openFind = useCallback(() => {
+    setFindOpen(true);
+    const doc = pdfDocRef.current;
+    if (!doc || !numPages) return;
+    const missing = Array.from({ length: numPages }, (_, i) => i + 1).filter(p => !pageTextsRef.current[p]);
+    if (!missing.length) return;
+    setFindIndexing(true);
+    (async () => { for (const p of missing) await extractPageTextAsync(doc, p); setFindIndexing(false); })();
+  }, [numPages, extractPageTextAsync]);
+  usePdfReaderUX({ docKey: noteId || notePath, numPages, pageNumber, setPageNumber, zoomLevel, setZoomLevel, scrollEl: canvasScrollRef, onFind: openFind });
+  const findResults = React.useMemo(() => (findOpen ? findInPages(pageTexts, findQuery) : []), [findOpen, pageTexts, findQuery]);
+
   const currentNote = notes[pageNumber] || { text: "", lang: "en" };
 
   useEffect(() => {
@@ -993,6 +1012,7 @@ export default function PdfNotebookViewer({
          </div>
        ) : (
        <div 
+          ref={canvasScrollRef}
           className={`rd-canvas flex-1 h-full overflow-auto custom-scrollbar flex flex-col relative ${(pdfTool === 'pan' || (pdfTool === 'highlight' && highlightMode === 'box')) ? 'touch-none' : ''}`}
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('button, input, select, .pointer-events-auto')) return;
@@ -1313,6 +1333,27 @@ export default function PdfNotebookViewer({
         </div>
       )}
            
+      {viewerEngine === 'pdfjs' && numPages && findOpen && (
+        <div className="rd-find" role="search">
+          <div className="rd-find-input">
+            <SearchIcon size={15} aria-hidden="true" />
+            <input autoFocus dir="auto" value={findQuery} onChange={e => setFindQuery(e.target.value)} placeholder="Find in this document"
+              onKeyDown={e => { if (e.key === 'Enter' && findResults[0]) { setPageNumber(findResults.find(r => r.page > pageNumber)?.page ?? findResults[0].page); } if (e.key === 'Escape') setFindOpen(false); }} />
+            <button type="button" className="rd-icon" onClick={() => setFindOpen(false)} aria-label="Close find"><CloseIcon size={14} /></button>
+          </div>
+          {findQuery.trim() && (
+            <div className="rd-find-list">
+              {findIndexing && <p className="rd-find-note">Reading pages…</p>}
+              {!findIndexing && !findResults.length && <p className="rd-find-note">No pages match.</p>}
+              {findResults.slice(0, 50).map(r => (
+                <button key={r.page} type="button" className={r.page === pageNumber ? 'is-on' : ''} onClick={() => { setPageNumber(r.page); canvasScrollRef.current?.scrollTo({ top: 0 }); }}>
+                  <b>p. {r.page}</b><span dir="auto">{r.snippet}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {viewerEngine === 'pdfjs' && numPages && (
         <div className={`rd-pager ${isMobileOrTabletVertical ? 'is-mobile' : ''}`}>
           <button type="button" onClick={() => setPageNumber(p => Math.max(1, p - 1))} disabled={pageNumber <= 1} className="rd-icon" aria-label="Previous page" title="Previous page"><ChevronLeft size={16} /></button>
@@ -1326,6 +1367,8 @@ export default function PdfNotebookViewer({
           <button type="button" onClick={() => setZoomLevel(z => Math.max(0.4, Number((z - 0.1).toFixed(2))))} className="rd-icon" title="Zoom out" aria-label="Zoom out"><ZoomOut size={15} /></button>
           <button type="button" onClick={fitToWidth} className="rd-zoom" title="Fit to width">{Math.round(zoomLevel * 100)}%</button>
           <button type="button" onClick={() => setZoomLevel(z => Math.min(3.0, Number((z + 0.1).toFixed(2))))} className="rd-icon" title="Zoom in" aria-label="Zoom in"><ZoomIn size={15} /></button>
+          <span className="rd-divider" />
+          <button type="button" onClick={() => (findOpen ? setFindOpen(false) : openFind())} className={`rd-icon ${findOpen ? 'is-on' : ''}`} title="Find in document (Ctrl F)" aria-label="Find in document" aria-expanded={findOpen}><SearchIcon size={15} /></button>
           {isMobileOrTabletVertical && (<><span className="rd-divider" /><button type="button" onClick={() => setShowNotes(true)} className="rd-btn" title="Ask AI, notes and quiz"><Sparkles size={14} /> Study</button></>)}
         </div>
       )}
