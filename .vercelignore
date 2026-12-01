@@ -15,8 +15,9 @@ __tests__/
 *.spec.ts
 *.spec.js
 
-# Temporary scripts & maintenance tools
-scripts/
+# Temporary scripts & maintenance tools (the build needs copy-pdfjs.mjs)
+scripts/*
+!scripts/copy-pdfjs.mjs
 fix-*.py
 fix-*.cjs
 *.py
@@ -43,3 +44,7 @@ convert.ps1
 !README.md
 docs/
 .agents/
+
+# Local demo-mode sample files and Rust sources (the built .wasm lives in public/wasm)
+public/demo/
+rust/
