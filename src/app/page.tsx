@@ -9,7 +9,7 @@ import {
   PaintBucket, LogOut, Download, Smartphone, Repeat, Bell, Monitor, Flame, 
   Cpu, AlertCircle, Mic, Camera, GraduationCap, BookOpen, Sparkles, Brain, 
   CheckSquare, Layers, FileText, Smile, ArrowLeft, Database, Target, Zap, 
-  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon 
+  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network 
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import {
@@ -29,6 +29,7 @@ import NoteExplorer from '@/components/study/NoteExplorer';
 import { DEMO, demoSession, installDemoBackend } from '@/lib/tasks/demo';
 import { applyMutation, type Mutation } from '@/lib/tasks/logic';
 import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
+import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
 import dynamic from 'next/dynamic';
 
 const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
@@ -1354,6 +1355,31 @@ export default function Home() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [todos, categories, activeCategory]);
 
+  const createList = async (name: string, type: ListType) => {
+    const newId = Date.now().toString();
+    setCategories(prev => [...prev, { id: newId, name, type }]);
+    const storedTypes = session?.user?.user_metadata?.listTypes || JSON.parse(localStorage.getItem(session?.user?.id + '_listTypes') || '{}');
+    storedTypes[newId] = type;
+    localStorage.setItem(session?.user?.id + '_listTypes', JSON.stringify(storedTypes));
+    if (!DEMO) supabase.auth.updateUser({ data: { listTypes: storedTypes } }).catch(console.error);
+    await mutate({ type: 'ADD_CATEGORY', name, categoryType: type, listType: type });
+  };
+  const setListType = async (id: string, type: ListType) => {
+    setCategories(prev => prev.map(c => (c.id === id ? { ...c, type } : c)));
+    const storedTypes = session?.user?.user_metadata?.listTypes || JSON.parse(localStorage.getItem(session?.user?.id + '_listTypes') || '{}');
+    storedTypes[id] = type;
+    localStorage.setItem(session?.user?.id + '_listTypes', JSON.stringify(storedTypes));
+    if (!DEMO) supabase.auth.updateUser({ data: { listTypes: storedTypes } }).catch(console.error);
+    await mutate({ type: 'UPDATE_CATEGORY', id, categoryType: type, listType: type });
+  };
+  const listActions: ListActions = {
+    onOpen: (c) => handleCategoryClick(c),
+    onRename: (id, name) => { setCategories(prev => prev.map(c => (c.id === id ? { ...c, name } : c))); mutate({ type: 'UPDATE_CATEGORY', id, name }); },
+    onSetType: setListType,
+    onDelete: (id) => deleteCategory(id),
+    onCreate: createList,
+  };
+
   const filteredTodos = todos.filter(t => {
     if (activeTab === 'lists') return t.categoryId === activeCategory;
     if (activeTab === 'today') {
@@ -2211,39 +2237,12 @@ export default function Home() {
         {(activeTab === 'lists' || activeTab === 'today') && !selectedNote && (
           <header className="pt-6 pb-2 px-6 relative z-30 transition-colors duration-500">
             {activeTab === 'lists' && isListView ? (
-              /* Hero Header Banner for My Lists */
-              (() => {
-                const pending = todos.filter(x => !x.completed).length;
-                const done = todos.filter(x => x.completed).length;
-                const total = pending + done;
-                const pct = total ? Math.round((done / total) * 100) : 100;
-                const now = new Date();
-                const dateLine = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-                                return (
-                  <div className="vt-hero w-full flex items-end justify-between gap-4 px-5 pt-2 pb-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="vt-eyebrow">{dateLine}</p>
-                      <h1 className={`vt-hero-title font-display ${t.textPrimary}`}>My Lists</h1>
-                      <div className="mt-3 flex items-center gap-3 flex-wrap">
-                        <span className="vt-stat"><b>{categories.length}</b> lists</span>
-                        <span className="vt-stat"><b>{pending}</b> pending</span>
-                        <span className="vt-stat"><b>{done}</b> done</span>
-                      </div>
-                      <p className={`text-xs sm:text-sm mt-2 truncate ${t.textSecondary}`}>
-                        {pending === 0 ? "Welcome back! All tasks completed." : `Welcome back! ${pending} pending tasks.`}
-                      </p>
-                      <div className="vt-ruler mt-4" role="img" aria-label={`${pct}% of all tasks done`}>
-                        <div className="vt-ruler-body">
-                          {Array.from({ length: 21 }).map((_, k) => <i key={k} className={k % 5 === 0 ? 'big' : ''} style={{ left: `${k * 5}%` }} />)}
-                          <div className="vt-ruler-fill" style={{ width: `${pct}%` }} />
-                          <div className="vt-ruler-mark" style={{ left: `${pct}%` }}><b>{pct}%</b></div>
-                        </div>
-                        <div className="vt-ruler-scale"><span>0</span><span>50</span><span>100</span></div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()
+              <div className="vs-head tk-head">
+                <div className="min-w-0">
+                  <h1 className="vs-h1">{locale === 'ar' ? 'القوائم' : 'Lists'}</h1>
+                  <p className="vs-lede"><b>{todos.filter(x => !x.completed).length}</b> open across <b>{categories.length}</b> lists</p>
+                </div>
+              </div>
             ) : (
               /* Header inside one list, or Today */
               <div className="vs-head tk-head">
@@ -2679,227 +2678,7 @@ export default function Home() {
             </div>
           )
         ) : activeTab === 'lists' && isListView ? (
-          <div className="space-y-4">
-            <div className="vt-section-head flex items-center justify-between px-1">
-              <h2 className={`text-xs font-semibold uppercase tracking-wider ${t.textMuted}`}>Collections</h2>
-              <span className="text-[11px] font-mono text-zinc-500">{categories.length} lists</span>
-            </div>
-            <ul className="vt-grid grid grid-cols-1 sm:grid-cols-2 gap-3.5 relative">
-              <AnimatePresence mode="popLayout">
-              {categories.map(cat => {
-                const count = todos.filter(t => t.categoryId === cat.id && !t.completed).length;
-                const { shape: catShape, color: catColor } = getListMascot(cat, catSettings);
-                const isMenuOpen = listMenuId === cat.id;
-                const isEditing = editingListId === cat.id;
-                const dynCat = getDynamicMascotProps(catShape, catColor, count);
-                const isStudyList = cat.type === 'study';
-                const listTotal = todos.filter(t => t.categoryId === cat.id).length;
-                const listDone = listTotal - count;
-                const listPct = listTotal ? Math.round((listDone / listTotal) * 100) : 0;
-
-                return (
-                  <motion.li 
-                    layout
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -24, rotate: -1.5 }}
-                    transition={{ duration: 0.2 }}
-                    key={cat.id} 
-                    className="relative"
-                  >
-                    <div 
-                      className={`vt-card group flex flex-col justify-between rounded-2xl p-4 cursor-pointer transition-all ${t.card}`}
-                      data-type={isStudyList ? 'study' : 'todo'}
-                      onPointerDown={() => handleCategoryPressIn(cat)}
-                      onPointerUp={handleCategoryPressOut}
-                      onPointerLeave={handleCategoryPressOut}
-                      onClick={() => handleCategoryClick(cat)}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <div className="flex items-center gap-3.5">
-                          <div className="vs-list-icon">{cat.type === 'study' ? <BookOpen size={18} /> : <CheckSquare size={18} />}</div>
-                          <div className="flex flex-col">
-                            {isEditing ? (
-                              <form onSubmit={(e) => { e.preventDefault(); saveCategory(cat.id); }} onClick={e => e.stopPropagation()}>
-                                <input 
-                                  type="text" 
-                                  autoFocus 
-                                  value={editingListName} 
-                                  onChange={e => setEditingListName(e.target.value)} 
-                                  onBlur={() => saveCategory(cat.id)} 
-                                  onFocus={e => e.target.scrollIntoView({ behavior: 'smooth', block: 'center' })} 
-                                  className={`bg-transparent outline-none font-semibold text-lg ${t.textPrimary} border-b ${isDark ? 'border-slate-500' : 'border-gray-300'}`} 
-                                />
-                              </form>
-                            ) : (
-                              <span className={`font-semibold text-lg leading-snug ${t.textPrimary}`}>{cat.name}</span>
-                            )}
-                            <div className="flex items-center gap-1.5 mt-1">
-                              {isStudyList ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/5 text-[var(--theme-text-muted,#94a3b8)] border border-white/10">
-                                  <GraduationCap size={11} /> Study
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--theme-primary,#3b82f6)]/15 text-[var(--theme-primary,#3b82f6)] border border-[var(--theme-primary,#3b82f6)]/25">
-                                  <CheckSquare size={11} /> ToDo
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {isStudyList ? (
-                            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-300">
-                              Workspace
-                            </span>
-                          ) : (
-                            <span className="vt-count" title={`${count} pending`}>
-                              {count}
-                              <small>left</small>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {!isStudyList && (
-                        <div className="vt-progress mt-4" aria-label={`${listPct}% done`}>
-                          <div className="vt-progress-track"><div className="vt-progress-fill" style={{ width: `${listPct}%` }} /></div>
-                          <span>{listDone}/{listTotal}</span>
-                        </div>
-                      )}
-
-                      {/* Context Menu (Revealed on long press) */}
-                      <AnimatePresence>
-                        {isMenuOpen && (
-                          <motion.div 
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1, marginTop: 12 }}
-                            exit={{ height: 0, opacity: 0, marginTop: 0 }}
-                            className="overflow-hidden"
-                          >
-                            <div className={`flex flex-wrap gap-2 pt-3 border-t ${isDark ? 'border-slate-700' : 'border-gray-100'}`} onClick={e => e.stopPropagation()}>
-                              <button 
-                                onClick={() => { 
-                                  setEditingListId(cat.id); 
-                                  setEditingListName(cat.name); 
-                                  setEditingListType(cat.type || 'todo');
-                                  setListMenuId(null); 
-                                }} 
-                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${isDark ? 'bg-slate-700 text-slate-200 hover:bg-slate-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-                              >
-                                <Edit2 size={14}/> Rename
-                              </button>
-                              
-                              <button 
-                                onClick={async () => {
-                                  const nextType: ListType = cat.type === 'study' ? 'todo' : 'study';
-                                  // Optimistically update local state
-                                  setCategories(prev => prev.map(c => c.id === cat.id ? { ...c, type: nextType } : c));
-                                  // Persist to localStorage as fallback
-                                  const storedTypes = session?.user?.user_metadata?.listTypes || JSON.parse(localStorage.getItem(session?.user?.id + '_listTypes') || '{}');
-                                  storedTypes[cat.id] = nextType;
-                                  localStorage.setItem(session?.user?.id + '_listTypes', JSON.stringify(storedTypes)); supabase.auth.updateUser({ data: { listTypes: storedTypes } }).catch(console.error);
-                                  await mutate({ 
-                                    type: 'UPDATE_CATEGORY', 
-                                    id: cat.id, 
-                                    categoryType: nextType,
-                                    listType: nextType
-                                  });
-                                  setListMenuId(null);
-                                }} 
-                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${
-                                  cat.type === 'study'
-                                    ? isDark ? 'bg-blue-950/40 text-blue-300 hover:bg-blue-950/60' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                                    : isDark ? 'bg-purple-950/40 text-purple-300 hover:bg-purple-950/60' : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
-                                }`}
-                              >
-                                {cat.type === 'study' ? (
-                                  <><CheckSquare size={14} /> To ToDo</>
-                                ) : (
-                                  <><GraduationCap size={14} /> To Study</>
-                                )}
-                              </button>
-
-                              {cat.id !== 'default' && (
-                                <button 
-                                  onClick={() => deleteCategory(cat.id)} 
-                                  className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-red-100 text-red-600 hover:bg-red-200 transition-colors"
-                                >
-                                  <Trash2 size={14}/> Delete
-                                </button>
-                              )}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  </motion.li>
-                );
-              })}
-              </AnimatePresence>
-            </ul>
-
-            {/* Create Category Form with List Type Selector */}
-            <div className={`p-4 rounded-2xl border transition-all ${t.card} mt-6`}>
-              <div className="flex items-center justify-between mb-3">
-                <span className={`text-[11px] font-bold uppercase tracking-wider ${t.textMuted}`}>Create New List</span>
-                <div className="flex items-center gap-1 bg-zinc-900 border border-white/10 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setNewCatType('todo')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      newCatType === 'todo'
-                        ? 'bg-[var(--theme-primary,#3b82f6)] text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <CheckSquare size={13} />
-                    ToDo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewCatType('study')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      newCatType === 'study'
-                        ? 'bg-[var(--theme-primary,#3b82f6)] text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <GraduationCap size={13} />
-                    Study
-                  </button>
-                </div>
-              </div>
-              <form onSubmit={addCategory} className="flex items-center gap-2">
-                <input 
-                  type="text" 
-                  value={newCatText} 
-                  onChange={e => setNewCatText(e.target.value)}
-                  onFocus={(e) => {
-                    if (heroShape === 'soleil') {
-                      triggerMascot('idle', 'attentif', true);
-                    } else {
-                      triggerMascot('thinking', 'curieux', true);
-                    }
-                    e.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }}
-                  onBlur={() => {
-                    triggerMascot('idle', 'neutre');
-                  }}
-                  placeholder={newCatType === 'study' ? 'New Study List (e.g. AI Concepts, Exam Prep)...' : 'New ToDo List (e.g. Work, Gym)...'} 
-                  className={`flex-1 rounded-xl px-4 py-2.5 text-sm focus:outline-none transition-all ${t.input}`} 
-                />
-                <button 
-                  type="submit" 
-                  disabled={!newCatText.trim() || isSubmitting} 
-                  className="p-2.5 rounded-xl text-white font-semibold shadow-md transition-all disabled:opacity-50 active:scale-95 bg-[var(--theme-primary,#3b82f6)] hover:brightness-110"
-                >
-                  <Plus size={18}/>
-                </button>
-              </form>
-            </div>
-          </div>
+          <ListsOverview categories={categories} todos={todos} actions={listActions} />
         ) : activeTab === 'stats' ? (
           (() => {
             const done = todos.filter(td => td.completed).length;
@@ -2955,52 +2734,9 @@ export default function Home() {
           ) : activeTab === 'lists' && !isListView ? (
             /* Main Workspace View: Branching based on List Type (Study vs ToDo) */
             <div className={selectedNote ? "h-full flex flex-col min-h-0 flex-1" : ""}>
-            {!selectedNote && activeTab === "lists" && !isListView && activeCatObj.type === 'study' && (
-               <div className="mb-4 flex items-center gap-2 text-xs font-medium text-[var(--theme-text-muted)]">
-                 <button 
-                   onClick={() => { setIsListView(true); setShowStudyExplorer(false); }} 
-                   className="hover:text-[var(--theme-text-primary)] transition-colors"
-                 >
-                   <span>Lists</span>
-                 </button>
-                 <span>/</span>
-                 <button 
-                   onClick={() => setShowStudyExplorer(false)} 
-                   className={`transition-colors ${showStudyExplorer ? 'hover:text-[var(--theme-text-primary)] text-[var(--theme-text-muted)]' : 'text-[var(--theme-primary,#3b82f6)] font-semibold'}`}
-                 >
-                   {activeCatObj.name || 'Brain'}
-                 </button>
-                 {showStudyExplorer && (
-                   <>
-                     <span>/</span>
-                     <span className="text-[var(--theme-primary,#3b82f6)] font-semibold">Cloud Vault</span>
-                   </>
-                 )}
-               </div>
-            )}
-
             {/* Study Workspace Scaffold for categories with type === 'study' */}
             {activeTab === 'lists' && activeCatObj.type === 'study' ? (
               <div className={selectedNote ? "h-full flex flex-col min-h-0 flex-1" : "space-y-5"}>
-                {/* Study Hub Hero Card - Hide when deep inside a view */}
-                {!selectedNote && !showStudyExplorer && !showGraphView && (
-                  <div className={`p-5 rounded-2xl border transition-all ${t.card} relative overflow-hidden`}>
-                    <div className="flex items-center gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className={`text-lg font-bold truncate ${t.textPrimary}`}>{activeCatObj.name}</h3>
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/5 text-[var(--theme-text-muted,#94a3b8)] border border-white/10">
-                            Cloud Vault
-                          </span>
-                        </div>
-                        <p className={`text-xs mt-1 leading-relaxed ${t.textSecondary}`}>
-                          Interactive study workspace & AI quiz generator
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 {/* Study UI: Side-by-Side Dual-Pane Study View (PDF on Left, Quiz on Right) */}
                 {selectedNote && showQuizSession ? (
                   <div className={`h-full flex flex-col flex-1 min-h-0 rounded-3xl overflow-hidden border shadow-2xl transition-all animate-in fade-in zoom-in-95 duration-500 relative ${
@@ -3092,10 +2828,8 @@ export default function Home() {
                     />
                   </div>
                 ) : showGraphView ? (
-                  <div className={`h-[600px] rounded-3xl overflow-hidden border transition-all animate-in fade-in zoom-in-95 duration-500 relative ${isDark ? 'border-slate-800' : 'border-gray-200'}`}>
-                    <button onClick={() => setShowGraphView(false)} className="absolute top-4 left-4 z-50 bg-black/60 hover:bg-black/80 px-3 py-1.5 flex items-center gap-2 rounded-xl text-white text-xs font-bold  transition-all shadow-xl">
-                      <ChevronRight className="rotate-180" size={14} /> Back to Hub
-                    </button>
+                  <div className="vs-panel sh-graph">
+                    <button className="tk-back sh-graph-back" onClick={() => setShowGraphView(false)}><ArrowLeft size={14} /> {activeCatObj.name}</button>
                     <NoteGraph 
                       userId={session?.user?.id} 
                       isDark={isDark} 
@@ -3107,13 +2841,10 @@ export default function Home() {
                     />
                   </div>
                 ) : showStudyExplorer ? (
-                  <div className={`flex flex-col h-[600px] border rounded-3xl overflow-hidden transition-all animate-in fade-in zoom-in-95 duration-500 ${t.card}`}>
-                    <div className="p-3 border-b flex items-center justify-between border-[var(--theme-border-subtle)] bg-[var(--theme-surface-subtle)]">
-                      <div className="flex items-center gap-2">
-                        <Database size={15} className="text-[var(--theme-primary,#3b82f6)]" />
-                        <span className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-primary)]">Cloud Vault Documents</span>
-                      </div>
-                      <span className="text-[11px] font-medium text-[var(--theme-text-muted)]">Supabase Brain</span>
+                  <div className="vs-panel sh-explorer">
+                    <div className="sh-bar">
+                      <button className="tk-back" onClick={() => setShowStudyExplorer(false)}><ArrowLeft size={14} /> {activeCatObj.name}</button>
+                      <span>Upload, sync or open a document</span>
                     </div>
                     <div className="flex-1 overflow-hidden">
                       <NoteExplorer 
@@ -3126,134 +2857,44 @@ export default function Home() {
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {/* Vault Notes Tile */}
-                    <button 
-                      onClick={() => setShowStudyExplorer(true)}
-                      className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}
-                    >
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-[var(--theme-primary,#3b82f6)]/10 text-[var(--theme-primary,#3b82f6)] flex items-center justify-center mb-2.5 transition-transform group-hover:scale-110 group-hover:rotate-3">
-                          <Brain size={18} />
-                        </div>
-                        <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Vault Notes</h4>
-                        <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                          Scan and browse Markdown notes, frontmatter tags, and wikilinks.
-                        </p>
-                      </div>
-                      <div className="mt-3 w-full pt-2.5 border-t border-dashed border-gray-200 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-[var(--theme-primary,#3b82f6)]">
-                        <span>Cloud Vault</span>
-                        <ChevronRight size={14} className="transition-transform group-hover:translate-x-1" />
-                      </div>
-                    </button>
-
-                    {/* AI Quizzing Tile */}
-                    <button 
-                      onClick={() => setShowStudyExplorer(true)}
-                      className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}
-                    >
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-violet-500/10 text-violet-400 flex items-center justify-center mb-2.5 transition-transform group-hover:scale-110 group-hover:-rotate-3">
-                          <Sparkles size={18} />
-                        </div>
-                        <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>NotebookLM AI Quiz</h4>
-                        <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                          Generate interactive multi-choice quizzes and flashcards with Gemini.
-                        </p>
-                      </div>
-                      <div className="mt-3 w-full pt-2.5 border-t border-dashed border-gray-200 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-[var(--theme-text-muted)] group-hover:text-[var(--theme-primary,#3b82f6)] transition-colors">
-                        <span>Select a Note First</span>
-                        <ChevronRight size={14} className="transition-transform group-hover:translate-x-1" />
-                      </div>
-                    </button>
-
-                    {/* Upload Book Tile */}
-                    <label className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}>
-                      <input 
-                        type="file" 
-                        accept=".txt,.md,.csv" 
-                        className="hidden" 
-                        onChange={(e) => {
+                  <div className="sh-hub">
+                    <div className="sh-actions">
+                      <button className="vs-btn is-primary" onClick={() => setShowStudyExplorer(true)}><Plus size={14} /> Add or sync documents</button>
+                      <button className="vs-btn" onClick={() => setShowGraphView(true)}><Network size={14} /> Graph</button>
+                      <label className="vs-btn">
+                        <FileText size={14} /> Open a text file
+                        <input type="file" accept=".txt,.md,.csv" hidden onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          triggerMascot('thinking', 'curieux', true);
                           const reader = new FileReader();
                           reader.onload = (ev) => {
                             const text = ev.target?.result as string;
-                            setSelectedNote({
-                              id: file.name,
-                              title: file.name.replace(/\.[^/.]+$/, ""),
-                              relativePath: file.name,
-                              absolutePath: file.name,
-                              folder: "Uploads",
-                              frontmatter: {},
-                              tags: [],
-                              headings: [],
-                              wikilinks: [],
-                              rawContent: text,
-                              bodyContent: text,
-                              wordCount: text.split(/\s+/).length,
-                              lastModifiedMs: file.lastModified
-                            });
-                            setShowStudyExplorer(false);
-                            triggerMascot('idle', 'heureux');
+                            setSelectedNote({ id: file.name, title: file.name.replace(/\.[^/.]+$/, ''), relativePath: file.name, absolutePath: file.name, folder: 'Uploads', frontmatter: {}, tags: [], headings: [], wikilinks: [], rawContent: text, bodyContent: text, wordCount: text.split(/\s+/).length, lastModifiedMs: file.lastModified });
                           };
                           reader.readAsText(file);
-                        }} 
-                      />
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110 group-hover:rotate-3 mb-2.5">
-                          <FileText size={18} />
-                        </div>
-                        <div>
-                          <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Upload Book</h4>
-                          <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                            Upload any .txt or .md book.
-                          </p>
-                        </div>
-                      </div>
-                    </label>
-
-                    {/* Visual Graph Tile */}
-                    <button 
-                      onClick={() => setShowGraphView(true)}
-                      className={`pn-bookmark text-left p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer ${t.card} flex flex-col justify-between group`}
-                    >
-                      <div>
-                        <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-400 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110 group-hover:rotate-3 mb-2.5">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
-                        </div>
-                        <div>
-                          <h4 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Visual Graph</h4>
-                          <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
-                            2D map of your Brain.
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  </div>
-                )}
-
-                {(!selectedNote && !showGraphView && !showQuizSession && !showStudyExplorer) && (
-                  <div className={`p-8 rounded-3xl border border-dashed text-center flex flex-col items-center justify-center ${isDark ? 'border-slate-800 bg-slate-900/30' : 'border-gray-200 bg-gray-50/50'}`}>
-                    <div className="w-14 h-14 rounded-full bg-[var(--theme-primary,#3b82f6)]/10 text-[var(--theme-primary,#3b82f6)] flex items-center justify-center mb-3.5">
-                      <GraduationCap size={28} />
+                        }} />
+                      </label>
                     </div>
-                    <h3 className={`text-sm font-bold mb-1 ${t.textPrimary}`}>Ready for Study Session</h3>
-                    <p className={`text-xs max-w-xs mb-4 leading-relaxed ${t.textMuted}`}>
-                       Explore your cloud Obsidian notes or launch an AI quiz session to test your retention and master concepts.
-                    </p>
-                    <button 
-                      type="button" 
-                      onClick={() => {
-                        setShowStudyExplorer(true);
-                        triggerMascot('idle', 'fier');
-                      }} 
-                      className="px-4 py-2 rounded-xl bg-[var(--theme-primary,#3b82f6)] text-white text-xs font-semibold hover:brightness-110 shadow-md shadow-[var(--theme-primary,#3b82f6)]/25 transition-all active:scale-95 flex items-center gap-1.5"
-                    >
-                      <Sparkles size={13} />
-                      Study with Bloub
-                    </button>
+                    {(() => {
+                      const folder = activeCatObj.vaultFolder;
+                      const tags = activeCatObj.studyTags || [];
+                      const docs = vaultNotes
+                        .filter(n => (!folder || (n.folder || '').startsWith(folder)) && (!tags.length || (n.tags || []).some(tg => tags.includes(tg))))
+                        .sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0));
+                      return docs.length ? (
+                        <div className="vs-panel">{docs.map(n => (
+                          <div key={n.id} className="sh-doc">
+                            <button className="vs-row" onClick={() => { setShowQuizSession(false); handleSelectNote(n); }}>
+                              {vsIsPdf(n) ? <FileText size={16} className="vs-chev" /> : <BookOpen size={16} className="vs-chev" />}
+                              <span className="vs-row-main"><span className="vs-row-title">{n.title}</span><span className="vs-row-sub">{[n.folder, n.wordCount ? `${n.wordCount.toLocaleString()} words` : ''].filter(Boolean).join(' · ')}</span></span>
+                            </button>
+                            <button className="vs-btn sh-quiz" onClick={() => { handleSelectNote(n); setShowQuizSession(true); }} disabled={!geminiApiKey} title={geminiApiKey ? 'Quiz yourself on this' : 'Add a Gemini key in Settings first'}>Quiz</button>
+                          </div>
+                        ))}</div>
+                      ) : (
+                        <p className="tk-empty">No documents in {activeCatObj.name} yet. Add a PDF or a note, or sync your Obsidian vault.</p>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

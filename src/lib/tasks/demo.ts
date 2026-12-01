@@ -24,6 +24,18 @@ const seed = (): TasksState => ({
   ],
 });
 
+const day = 86400000;
+export const DEMO_NOTES = [
+  { id: 'n1', title: 'Subnetting cheat sheet', relativePath: 'Uni/Networking/Subnetting.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 840, lastModifiedMs: Date.now() - day },
+  { id: 'n2', title: 'OSI model', relativePath: 'Uni/Networking/OSI model.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 1210, lastModifiedMs: Date.now() - 3 * day },
+  { id: 'n3', title: 'Unit 11 — Cyber security assignment brief', relativePath: 'Uni/Cyber/Unit 11 brief.pdf', folder: 'Uni/Cyber', tags: ['pdf'], wordCount: 3400, lastModifiedMs: Date.now() - 2 * day },
+  { id: 'n4', title: 'Reading list', relativePath: 'Personal/Reading list.md', folder: 'Personal', tags: [], wordCount: 160, lastModifiedMs: Date.now() - 9 * day },
+];
+const DEMO_BODIES: Record<string, string> = {
+  n1: '# Subnetting cheat sheet\n\nA /24 network has 256 addresses, 254 usable.\n\n## Steps\n1. Find the prefix length\n2. Work out the block size\n3. List the ranges\n\nSee [[OSI model]].',
+  n2: '# OSI model\n\nSeven layers: physical, data link, network, transport, session, presentation, application.',
+};
+
 const load = (): TasksState => {
   try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch {}
   return seed();
@@ -36,8 +48,16 @@ export function installDemoBackend() {
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (url.startsWith('/api/obsidian/notes')) return json({ notes: DEMO_NOTES });
+    if (url.startsWith('/api/obsidian/read')) {
+      const { notePath } = JSON.parse(String(init?.body || '{}'));
+      const n = DEMO_NOTES.find(d => d.relativePath === notePath) || DEMO_NOTES[0];
+      const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
+      return json({ note: { ...n, absolutePath: n.relativePath, frontmatter: {}, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
+    }
     if (!url.startsWith('/api/data')) {
-      if (url.startsWith('/api/')) return new Response(JSON.stringify({ demo: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (url.startsWith('/api/')) return json({ demo: true });
       return realFetch(input, init);
     }
     let s = load();
