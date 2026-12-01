@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Caveat, Lemonada, Bricolage_Grotesque, Instrument_Serif, Plus_Jakarta_Sans, Cairo, Charis_SIL } from "next/font/google";
 import "./globals.css";
 import "./design.css";
+import "./glass.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

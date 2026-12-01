@@ -1,0 +1,84 @@
+/* =====================================================================
+   VIBE STUDY — "frost" layer (loaded after design.css)
+   Same structure as design.css, new surface language:
+     Light  : every theme gets an ambient backdrop — two soft pools of its
+              own primary colour behind frosted panels.
+     Glass  : panels are translucent, blurred, with a hairline inner light
+              edge (top) and a soft drop for depth. 16px radius on panels,
+              10px on controls, full pill on segmented tabs.
+     Data   : numbers use tabular figures and a heavier weight so stats
+              read like a dashboard.
+   Themes still only set colours (--theme-*), so all 17 inherit this.
+   ===================================================================== */
+html[data-theme]{
+  --fr-glass:color-mix(in oklab,color-mix(in oklab,var(--theme-text-primary) 6%,var(--theme-bg)) 68%,transparent);
+  --fr-glass-strong:color-mix(in oklab,color-mix(in oklab,var(--theme-text-primary) 4%,var(--theme-bg)) 84%,transparent);
+  --fr-edge:color-mix(in oklab,var(--theme-text-primary) 9%,transparent);
+  --fr-light:color-mix(in oklab,#fff 22%,transparent);
+  --fr-blur:saturate(1.5) blur(22px);
+  --fr-drop:0 1px 0 var(--fr-light) inset,0 0 0 1px var(--fr-edge),0 10px 30px -12px color-mix(in oklab,var(--theme-text-primary) 22%,transparent);
+  --fr-r:16px;--fr-r-sm:10px;
+  --vs-line:color-mix(in oklab,var(--theme-text-primary) 8%,transparent);
+  --vs-hover:color-mix(in oklab,var(--theme-text-primary) 6%,transparent);
+}
+html[data-theme] body{
+  background:
+    radial-gradient(900px 600px at 85% -10%,color-mix(in oklab,var(--theme-primary) 26%,transparent),transparent 70%),
+    radial-gradient(800px 700px at -10% 110%,color-mix(in oklab,var(--theme-primary) 16%,transparent),transparent 70%),
+    var(--theme-bg)!important;
+  background-attachment:fixed!important;
+}
+
+/* ---------- glass surfaces ---------- */
+html[data-theme] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){
+  background:var(--fr-glass)!important;
+  -webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);
+  box-shadow:var(--fr-drop)!important;border:0!important;
+}
+html[data-theme] .vs-panel{border-radius:var(--fr-r)!important;padding:6px!important;overflow:hidden}
+html[data-theme] .vs-side{border-radius:0 var(--fr-r) var(--fr-r) 0!important;background:var(--fr-glass-strong)!important}
+html[data-theme] .vs-side-item{border-radius:var(--fr-r-sm)!important;transition:background .15s ease,color .15s ease}
+html[data-theme] .vs-side-item.is-on{background:color-mix(in oklab,var(--theme-primary) 16%,transparent)!important;color:var(--vs-text)!important;font-weight:600}
+html[data-theme] .vs-side-item.is-on svg{color:var(--theme-primary)}
+
+/* rows inside panels */
+html[data-theme] .vs-row{border-radius:12px!important;padding:10px 12px!important;transition:background .15s ease,transform .15s ease}
+html[data-theme] .vs-row:not(.is-static):active{transform:scale(.985)}
+html[data-theme] .vs-empty{padding:18px 14px!important}
+
+/* ---------- type ---------- */
+html[data-theme] .vs-h1{font-size:clamp(30px,4.2vw,44px)!important;font-weight:700!important;letter-spacing:-.025em!important;line-height:1.05!important}
+html[data-theme] .vs-date{text-transform:none;font-weight:500;color:var(--theme-primary)!important}
+html[data-theme] .vs-sec{border-bottom:0!important;padding:0 4px 8px!important}
+html[data-theme] .vs-sec h2{font-size:13px!important;font-weight:600!important;color:var(--vs-muted)!important;letter-spacing:.01em}
+html[data-theme] :is(.vs-stats b,.vs-kpis b,.vs-num){font-variant-numeric:tabular-nums;font-weight:700!important;letter-spacing:-.02em;font-size:26px!important}
+
+/* ---------- controls ---------- */
+html[data-theme] .vs-btn{border-radius:var(--fr-r-sm)!important;font-weight:600!important;transition:transform .12s ease,background .15s ease,box-shadow .15s ease}
+html[data-theme] .vs-btn:active{transform:scale(.97)}
+html[data-theme] .vs-btn.is-primary{background:var(--theme-primary)!important;color:#fff!important;box-shadow:0 8px 20px -8px color-mix(in oklab,var(--theme-primary) 70%,transparent)!important}
+html[data-theme] .vs-seg{border-radius:999px!important;padding:3px!important}
+html[data-theme] .vs-seg button{border-radius:999px!important}
+html[data-theme] .vs-seg button.is-on{background:var(--theme-bg)!important;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+html[data-theme] .vs-search{border-radius:var(--fr-r-sm)!important}
+html[data-theme] .vs-icon{border-radius:var(--fr-r-sm)!important}
+html[data-theme] .pn-check{border-radius:7px!important;transition:background .15s ease,border-color .15s ease,transform .12s ease}
+html[data-theme] .pn-check:active{transform:scale(.88)}
+
+/* ---------- weekly bars ---------- */
+html[data-theme] .vs-bar{border-radius:6px 6px 3px 3px!important;background:color-mix(in oklab,var(--theme-primary) 18%,transparent)!important}
+html[data-theme] .vs-bar.is-today{background:linear-gradient(180deg,color-mix(in oklab,var(--theme-primary) 70%,#fff),var(--theme-primary))!important;box-shadow:0 6px 16px -6px var(--theme-primary)}
+
+/* ---------- page entrance: one orchestrated fade, respects reduced motion ---------- */
+@media (prefers-reduced-motion:no-preference){
+  html[data-theme] .vs-page>*{animation:fr-in .45s cubic-bezier(.2,.7,.2,1) both}
+  html[data-theme] .vs-page>*:nth-child(2){animation-delay:.06s}
+  html[data-theme] .vs-page>*:nth-child(3){animation-delay:.12s}
+}
+@keyframes fr-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* glass is costly on weak GPUs: drop the blur where the OS asks for less transparency */
+@media (prefers-reduced-transparency:reduce){
+  html[data-theme] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--theme-surface)!important}
+}
+html[data-theme] .vs-app{background:transparent!important}
