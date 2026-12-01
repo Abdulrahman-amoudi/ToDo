@@ -65,6 +65,17 @@ export function installDemoBackend() {
       const q = decodeURIComponent(url.split('q=')[1] || '').toLowerCase();
       return json({ results: DEMO_NOTES.filter(n => n.title.toLowerCase().includes(q)).map(note => ({ note })) });
     }
+    if (url.startsWith('/api/study/quiz')) {
+      const body = JSON.parse(String(init?.body || '{}'));
+      await new Promise(r => setTimeout(r, 600));
+      if (body.action === 'evaluate') return json({ success: true, evaluation: { isCorrect: /256|254/.test(body.userAnswer || ''), feedback: 'A /24 leaves 8 host bits: 256 addresses, minus network and broadcast.' } });
+      if (body.action === 'hint') return json({ success: true, hint: 'Count the host bits left after the prefix.' });
+      return json({ success: true, quiz: { title: body.noteTitle, questions: [
+        { id: 'q1', type: 'multiple_choice', question: 'How many usable host addresses does a /24 network have?', options: ['256', '254', '255', '128'], correctAnswerIndex: 1, explanation: 'Two addresses are reserved: network and broadcast.', sourceCitation: 'Subnetting cheat sheet', difficulty: 'easy' },
+        { id: 'q2', type: 'true_false', question: 'The transport layer is layer 4 of the OSI model.', options: ['True', 'False'], correctAnswerIndex: 0, explanation: 'Physical, data link, network, transport: the fourth layer.', sourceCitation: 'OSI model', difficulty: 'easy' },
+        { id: 'q3', type: 'short_answer', question: 'How many addresses are in a /24 block in total?', correctAnswerText: '256', explanation: '2^8 = 256.', sourceCitation: 'Subnetting cheat sheet', difficulty: 'medium' },
+      ] } });
+    }
     if (!url.startsWith('/api/data')) {
       if (url.startsWith('/api/')) return json({ demo: true });
       return realFetch(input, init);
