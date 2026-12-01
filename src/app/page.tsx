@@ -31,6 +31,7 @@ import { applyMutation, type Mutation } from '@/lib/tasks/logic';
 import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
 import CommandPalette, { type Command } from '@/components/CommandPalette';
+import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
 import dynamic from 'next/dynamic';
 
 const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
@@ -2232,7 +2233,7 @@ export default function Home() {
             </button>
           ))}
         </nav>
-        <div className="vs-side-label">{locale === 'ar' ? 'المواد' : 'Subjects'}</div>
+        <div className="vs-side-label">{locale === 'ar' ? 'القوائم' : 'Lists'}</div>
         <nav className="vs-side-nav vs-side-scroll">
           {categories.map(c => (
             <button key={c.id} className={`vs-side-item ${activeTab === 'lists' && !isListView && activeCategory === c.id ? 'is-on' : ''}`}
@@ -2241,7 +2242,7 @@ export default function Home() {
             </button>
           ))}
           <button className="vs-side-item is-muted" onClick={() => { setSelectedNote(null); setActiveTab('lists'); setIsListView(true); }}>
-            <Plus size={16} /><span>{locale === 'ar' ? 'مادة جديدة' : 'New subject'}</span>
+            <Plus size={16} /><span>{locale === 'ar' ? 'قائمة جديدة' : 'New list'}</span>
           </button>
         </nav>
         <div className="vs-side-foot">
@@ -2543,6 +2544,14 @@ export default function Home() {
                       </div>
                       <button type="button" onClick={handleSaveApiKey} className="vs-btn is-primary">{apiKeySaved ? tLang('saved') : tLang('save')}</button>
                     </div>
+                    {!geminiApiKey && <p className="st-hint">{ar ? 'احصل على مفتاح مجاني من Google AI Studio.' : 'Get a free key from Google AI Studio, then paste it here. It stays on your account.'} <a className="st-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com</a></p>}
+                  </div>
+                  <div className="st-field">
+                    <div className="st-field-head"><span>{ar ? 'النموذج' : 'Model'}</span><em>{ar ? 'للأسئلة والإجابات' : 'Used for quizzes and answers'}</em></div>
+                    <select className="st-select" defaultValue={typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.6-flash') : 'gemini-3.6-flash'}
+                      onChange={(e) => { try { localStorage.setItem('vibe_todos_gemini_model', e.target.value); } catch {} }}>
+                      {GEMINI_MODELS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
                   </div>
                 </section>
 
@@ -2639,7 +2648,7 @@ export default function Home() {
                   </div>
                 </section>
                 <section>
-                  <div className="vs-sec"><h2>Subjects</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>All →</button></div>
+                  <div className="vs-sec"><h2>Lists</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>All →</button></div>
                   <div className="vs-panel">
                     {categories.map(c => (
                       <button key={c.id} className="vs-row" onClick={() => { setActiveTab('lists'); handleCategoryClick(c); }}>

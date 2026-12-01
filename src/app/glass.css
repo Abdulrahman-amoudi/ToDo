@@ -354,3 +354,7 @@ html[data-theme] .qz-score span{font:600 13px var(--vs-sans);color:var(--vs-mute
 html[data-theme] .qz-meta{text-transform:none}
 html[data-theme] :is(.qz-question,.qz-opt-text,.qz-result>div>div) :is(p,div){margin:0!important;font:inherit!important;line-height:inherit!important;color:inherit!important}
 html[data-theme] .qz-question{font-size:21px}
+/* overflow-x:hidden turns these into scroll containers and breaks position:sticky; clip doesn't */
+html[data-theme] body,html[data-theme] .vs-app{overflow-x:clip!important}
+html[data-theme] .vs-settings{overflow:visible!important}
+html[data-theme] .st-nav{top:28px!important}
