@@ -1,5 +1,7 @@
 /* =====================================================================
-   VIBE STUDY — "frost" layer (loaded after design.css)
+   VIBE STUDY — component styles + optional "glass" look (loaded after design.css)
+   Default is the simple look from design.css. html[data-look="glass"] turns on
+   the frosted surfaces, floating sidebar and backdrop below.
    Same structure as design.css, new surface language:
      Light  : every theme gets an ambient backdrop — two soft pools of its
               own primary colour behind frosted panels.
@@ -11,6 +13,16 @@
    Themes still only set colours (--theme-*), so all 17 inherit this.
    ===================================================================== */
 html[data-theme]{
+  /* Simple look (default): flat surfaces, hairlines, no blur. The glass look overrides these. */
+  --fr-glass:var(--theme-bg);
+  --fr-glass-strong:var(--theme-bg);
+  --fr-edge:var(--vs-line);
+  --fr-light:transparent;
+  --fr-blur:none;
+  --fr-drop:0 0 0 1px var(--vs-line);
+  --fr-r:8px;--fr-r-sm:6px;
+}
+html[data-theme][data-look="glass"]{
   --fr-glass:color-mix(in oklab,color-mix(in oklab,var(--theme-text-primary) 6%,var(--theme-bg)) 68%,transparent);
   --fr-glass-strong:color-mix(in oklab,color-mix(in oklab,var(--theme-text-primary) 4%,var(--theme-bg)) 84%,transparent);
   --fr-edge:color-mix(in oklab,var(--theme-text-primary) 9%,transparent);
@@ -23,59 +35,59 @@ html[data-theme]{
 }
 
 /* ---------- glass surfaces ---------- */
-html[data-theme] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){
+html[data-theme][data-look="glass"] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){
   background:var(--fr-glass)!important;
   -webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);
   box-shadow:var(--fr-drop)!important;border:0!important;
 }
-html[data-theme] .vs-panel{border-radius:var(--fr-r)!important;padding:6px!important;overflow:hidden}
-html[data-theme] .vs-side{border-radius:0 var(--fr-r) var(--fr-r) 0!important;background:var(--fr-glass-strong)!important}
-html[data-theme] .vs-side-item{border-radius:var(--fr-r-sm)!important;transition:background .15s ease,color .15s ease}
-html[data-theme] .vs-side-item.is-on{background:color-mix(in oklab,var(--theme-primary) 16%,transparent)!important;color:var(--vs-text)!important;font-weight:600}
-html[data-theme] .vs-side-item.is-on svg{color:var(--theme-primary)}
+html[data-theme][data-look="glass"] .vs-panel{border-radius:var(--fr-r)!important;padding:6px!important;overflow:hidden}
+html[data-theme][data-look="glass"] .vs-side{border-radius:0 var(--fr-r) var(--fr-r) 0!important;background:var(--fr-glass-strong)!important}
+html[data-theme][data-look="glass"] .vs-side-item{border-radius:var(--fr-r-sm)!important;transition:background .15s ease,color .15s ease}
+html[data-theme][data-look="glass"] .vs-side-item.is-on{background:color-mix(in oklab,var(--theme-primary) 16%,transparent)!important;color:var(--vs-text)!important;font-weight:600}
+html[data-theme][data-look="glass"] .vs-side-item.is-on svg{color:var(--theme-primary)}
 
 /* rows inside panels */
-html[data-theme] .vs-row{border-radius:12px!important;padding:10px 12px!important;transition:background .15s ease,transform .15s ease}
-html[data-theme] .vs-row:not(.is-static):active{transform:scale(.985)}
-html[data-theme] .vs-empty{padding:18px 14px!important}
+html[data-theme][data-look="glass"] .vs-row{border-radius:12px!important;padding:10px 12px!important;transition:background .15s ease,transform .15s ease}
+html[data-theme][data-look="glass"] .vs-row:not(.is-static):active{transform:scale(.985)}
+html[data-theme][data-look="glass"] .vs-empty{padding:18px 14px!important}
 
 /* ---------- type ---------- */
-html[data-theme] .vs-h1{font-size:clamp(30px,4.2vw,44px)!important;font-weight:700!important;letter-spacing:-.025em!important;line-height:1.05!important}
-html[data-theme] .vs-date{text-transform:none;font-weight:500;color:var(--theme-primary)!important}
-html[data-theme] .vs-sec{border-bottom:0!important;padding:0 4px 8px!important}
-html[data-theme] .vs-sec h2{font-size:13px!important;font-weight:600!important;color:var(--vs-muted)!important;letter-spacing:.01em}
-html[data-theme] :is(.vs-stats b,.vs-kpis b){font-variant-numeric:tabular-nums;font-weight:700!important;letter-spacing:-.02em;font-size:26px!important}
-html[data-theme] .vs-num{font-variant-numeric:tabular-nums}
+html[data-theme][data-look="glass"] .vs-h1{font-size:clamp(30px,4.2vw,44px)!important;font-weight:700!important;letter-spacing:-.025em!important;line-height:1.05!important}
+html[data-theme][data-look="glass"] .vs-date{text-transform:none;font-weight:500;color:var(--theme-primary)!important}
+html[data-theme][data-look="glass"] .vs-sec{border-bottom:0!important;padding:0 4px 8px!important}
+html[data-theme][data-look="glass"] .vs-sec h2{font-size:13px!important;font-weight:600!important;color:var(--vs-muted)!important;letter-spacing:.01em}
+html[data-theme][data-look="glass"] :is(.vs-stats b,.vs-kpis b){font-variant-numeric:tabular-nums;font-weight:700!important;letter-spacing:-.02em;font-size:26px!important}
+html[data-theme][data-look="glass"] .vs-num{font-variant-numeric:tabular-nums}
 
 /* ---------- controls ---------- */
-html[data-theme] .vs-btn{border-radius:var(--fr-r-sm)!important;font-weight:600!important;transition:transform .12s ease,background .15s ease,box-shadow .15s ease}
-html[data-theme] .vs-btn:active{transform:scale(.97)}
-html[data-theme] .vs-btn.is-primary{background:var(--theme-primary)!important;color:#fff!important;box-shadow:0 8px 20px -8px color-mix(in oklab,var(--theme-primary) 70%,transparent)!important}
-html[data-theme] .vs-seg{border-radius:999px!important;padding:3px!important}
-html[data-theme] .vs-seg button{border-radius:999px!important}
-html[data-theme] .vs-seg button.is-on{background:var(--theme-bg)!important;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-html[data-theme] .vs-search{border-radius:var(--fr-r-sm)!important}
-html[data-theme] .vs-icon{border-radius:var(--fr-r-sm)!important}
-html[data-theme] .pn-check{border-radius:7px!important;transition:background .15s ease,border-color .15s ease,transform .12s ease}
-html[data-theme] .pn-check:active{transform:scale(.88)}
+html[data-theme][data-look="glass"] .vs-btn{border-radius:var(--fr-r-sm)!important;font-weight:600!important;transition:transform .12s ease,background .15s ease,box-shadow .15s ease}
+html[data-theme][data-look="glass"] .vs-btn:active{transform:scale(.97)}
+html[data-theme][data-look="glass"] .vs-btn.is-primary{background:var(--theme-primary)!important;color:#fff!important;box-shadow:0 8px 20px -8px color-mix(in oklab,var(--theme-primary) 70%,transparent)!important}
+html[data-theme][data-look="glass"] .vs-seg{border-radius:999px!important;padding:3px!important}
+html[data-theme][data-look="glass"] .vs-seg button{border-radius:999px!important}
+html[data-theme][data-look="glass"] .vs-seg button.is-on{background:var(--theme-bg)!important;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+html[data-theme][data-look="glass"] .vs-search{border-radius:var(--fr-r-sm)!important}
+html[data-theme][data-look="glass"] .vs-icon{border-radius:var(--fr-r-sm)!important}
+html[data-theme][data-look="glass"] .pn-check{border-radius:7px!important;transition:background .15s ease,border-color .15s ease,transform .12s ease}
+html[data-theme][data-look="glass"] .pn-check:active{transform:scale(.88)}
 
 /* ---------- weekly bars ---------- */
-html[data-theme] .vs-bar{border-radius:6px 6px 3px 3px!important;background:color-mix(in oklab,var(--theme-primary) 18%,transparent)!important}
-html[data-theme] .vs-bar.is-today{background:linear-gradient(180deg,color-mix(in oklab,var(--theme-primary) 70%,#fff),var(--theme-primary))!important;box-shadow:0 6px 16px -6px var(--theme-primary)}
+html[data-theme][data-look="glass"] .vs-bar{border-radius:6px 6px 3px 3px!important;background:color-mix(in oklab,var(--theme-primary) 18%,transparent)!important}
+html[data-theme][data-look="glass"] .vs-bar.is-today{background:linear-gradient(180deg,color-mix(in oklab,var(--theme-primary) 70%,#fff),var(--theme-primary))!important;box-shadow:0 6px 16px -6px var(--theme-primary)}
 
 /* ---------- page entrance: one orchestrated fade, respects reduced motion ---------- */
 @media (prefers-reduced-motion:no-preference){
-  html[data-theme] .vs-page>*{animation:fr-in .45s cubic-bezier(.2,.7,.2,1) both}
-  html[data-theme] .vs-page>*:nth-child(2){animation-delay:.06s}
-  html[data-theme] .vs-page>*:nth-child(3){animation-delay:.12s}
+  html[data-theme][data-look="glass"] .vs-page>*{animation:fr-in .45s cubic-bezier(.2,.7,.2,1) both}
+  html[data-theme][data-look="glass"] .vs-page>*:nth-child(2){animation-delay:.06s}
+  html[data-theme][data-look="glass"] .vs-page>*:nth-child(3){animation-delay:.12s}
 }
 @keyframes fr-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
 /* glass is costly on weak GPUs: drop the blur where the OS asks for less transparency */
 @media (prefers-reduced-transparency:reduce){
-  html[data-theme] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--theme-surface)!important}
+  html[data-theme][data-look="glass"] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--theme-surface)!important}
 }
-html[data-theme] .vs-app{background:transparent!important}
+html[data-theme][data-look="glass"] .vs-app{background:transparent!important}
 
 /* ---------- boot screen (identical on server and client) ---------- */
 .vs-boot{min-height:100dvh;display:grid;place-items:center;background:var(--theme-bg,#0e1622)}
@@ -87,20 +99,20 @@ html[data-theme] .vs-app{background:transparent!important}
 
 /* ---------- floating rail + brand mark ---------- */
 @media (min-width:900px){
-  html[data-theme] .vs-side{inset:12px auto 12px 12px!important;width:232px;border-radius:20px!important;padding:14px 10px!important}
-  html[data-theme] .vs-app{padding-left:256px!important}
+  html[data-theme][data-look="glass"] .vs-side{inset:12px auto 12px 12px!important;width:232px;border-radius:20px!important;padding:14px 10px!important}
+  html[data-theme][data-look="glass"] .vs-app{padding-left:256px!important}
 }
-html[data-theme] .vs-side-brand{gap:10px!important;padding:2px 6px 16px!important;font-size:15px!important;font-weight:700!important;letter-spacing:-.01em}
-html[data-theme] .vs-side-logo{width:30px!important;height:30px!important;border-radius:9px!important;font:800 15px/1 var(--vs-sans)!important;color:#fff!important;
+html[data-theme][data-look="glass"] .vs-side-brand{gap:10px!important;padding:2px 6px 16px!important;font-size:15px!important;font-weight:700!important;letter-spacing:-.01em}
+html[data-theme][data-look="glass"] .vs-side-logo{width:30px!important;height:30px!important;border-radius:9px!important;font:800 15px/1 var(--vs-sans)!important;color:#fff!important;
   background:linear-gradient(145deg,color-mix(in oklab,var(--theme-primary) 85%,#fff),color-mix(in oklab,var(--theme-primary) 60%,#000))!important;
   box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 6px 16px -6px var(--theme-primary)!important}
-html[data-theme] .vs-side-label{padding:18px 10px 6px!important;font-size:11px!important;font-weight:600!important;color:var(--vs-muted)!important;opacity:.8}
-html[data-theme] .vs-side-item{padding:8px 10px!important}
-html[data-theme] .vs-side-foot{border-top:1px solid var(--vs-line)!important;padding-top:10px!important}
+html[data-theme][data-look="glass"] .vs-side-label{padding:18px 10px 6px!important;font-size:11px!important;font-weight:600!important;color:var(--vs-muted)!important;opacity:.8}
+html[data-theme][data-look="glass"] .vs-side-item{padding:8px 10px!important}
+html[data-theme][data-look="glass"] .vs-side-foot{border-top:1px solid var(--vs-line)!important;padding-top:10px!important}
 /* phone dock as glass */
-html[data-theme] .vt-dock{background:var(--fr-glass-strong)!important;-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);border:0!important;box-shadow:var(--fr-drop)!important;border-radius:22px!important}
-html[data-theme] .vt-dock-btn{border-radius:16px!important}
-html[data-theme] .vt-dock-btn.is-on{background:color-mix(in oklab,var(--theme-primary) 16%,transparent)!important;color:var(--vs-text)!important}
+html[data-theme][data-look="glass"] .vt-dock{background:var(--fr-glass-strong)!important;-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);border:0!important;box-shadow:var(--fr-drop)!important;border-radius:22px!important}
+html[data-theme][data-look="glass"] .vt-dock-btn{border-radius:16px!important}
+html[data-theme][data-look="glass"] .vt-dock-btn.is-on{background:color-mix(in oklab,var(--theme-primary) 16%,transparent)!important;color:var(--vs-text)!important}
 
 /* =================== tasks (TaskList.tsx) =================== */
 html[data-theme] .tk-head{padding-top:28px}
@@ -219,31 +231,31 @@ html[data-theme] .sh-graph{position:relative;height:min(640px,75dvh)}
 html[data-theme] .sh-graph-back{position:absolute;top:12px;left:12px;z-index:5}
 html[data-theme] .vs-btn.is-primary{color:var(--theme-bg)!important}
 
-html[data-theme] .vs-quizq{font-family:var(--vs-sans)!important;font-size:15px!important;font-weight:500}
-html[data-theme] .vs-kpis{border:0!important;gap:10px!important}
-html[data-theme] .vs-kpis>div{border:0!important;border-radius:var(--fr-r)!important;padding:14px 16px!important}
-html[data-theme] .vs-kpis>div:first-child{padding-left:16px!important}
-@media (max-width:700px){html[data-theme] .vs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+html[data-theme][data-look="glass"] .vs-quizq{font-family:var(--vs-sans)!important;font-size:15px!important;font-weight:500}
+html[data-theme][data-look="glass"] .vs-kpis{border:0!important;gap:10px!important}
+html[data-theme][data-look="glass"] .vs-kpis>div{border:0!important;border-radius:var(--fr-r)!important;padding:14px 16px!important}
+html[data-theme][data-look="glass"] .vs-kpis>div:first-child{padding-left:16px!important}
+@media (max-width:700px){html[data-theme][data-look="glass"] .vs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 
 /* =================== settings =================== */
-html[data-theme] .vs-settings{background:transparent!important}
-html[data-theme] .st-wrap{justify-content:start!important;padding:28px 8px 140px!important;gap:36px!important}
-html[data-theme] .st-nav{padding-top:96px!important}
-html[data-theme] .st-nav a{border-radius:var(--fr-r-sm)!important;padding:7px 10px!important}
-html[data-theme] .st-sec{border-bottom:0!important;padding:22px!important;margin-bottom:14px;border-radius:var(--fr-r);background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop)}
-html[data-theme] .st-theme,html[data-theme] .st-tile{border-radius:12px!important;border-color:var(--vs-line)!important;background:color-mix(in oklab,var(--theme-bg) 40%,transparent)!important}
-html[data-theme] .st-theme:hover,html[data-theme] .st-tile:hover{background:var(--vs-hover)!important}
-html[data-theme] .st-theme.is-on,html[data-theme] .st-tile.is-on{border-color:var(--theme-primary)!important;box-shadow:inset 0 0 0 1px var(--theme-primary),0 8px 20px -12px var(--theme-primary)!important}
-html[data-theme] .st-theme-swatch{border-radius:8px!important}
-html[data-theme] .st-seg{border-radius:999px!important;padding:3px!important}
-html[data-theme] .st-seg button{border-radius:999px!important}
-html[data-theme] .st-code{border-radius:var(--fr-r-sm)!important}
-html[data-theme] .vs-table{border-radius:var(--fr-r);padding:6px;background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop)}
-html[data-theme] .vs-table .vs-tr{border-radius:10px;border-bottom:0!important}
-html[data-theme] .vs-table .vs-tr:not(.vs-th):hover{background:var(--vs-hover)}
-html[data-theme] .vs-quizcard{flex-wrap:wrap;gap:12px}
-html[data-theme] .vs-quizcard>.min-w-0{flex:1 1 auto;min-width:0;width:100%}
-html[data-theme] .vs-quizcard .vs-row-sub{white-space:normal}
+html[data-theme][data-look="glass"] .vs-settings{background:transparent!important}
+html[data-theme][data-look="glass"] .st-wrap{justify-content:start!important;padding:28px 8px 140px!important;gap:36px!important}
+html[data-theme][data-look="glass"] .st-nav{padding-top:96px!important}
+html[data-theme][data-look="glass"] .st-nav a{border-radius:var(--fr-r-sm)!important;padding:7px 10px!important}
+html[data-theme][data-look="glass"] .st-sec{border-bottom:0!important;padding:22px!important;margin-bottom:14px;border-radius:var(--fr-r);background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop)}
+html[data-theme][data-look="glass"] .st-theme,html[data-theme][data-look="glass"] .st-tile{border-radius:12px!important;border-color:var(--vs-line)!important;background:color-mix(in oklab,var(--theme-bg) 40%,transparent)!important}
+html[data-theme][data-look="glass"] .st-theme:hover,html[data-theme][data-look="glass"] .st-tile:hover{background:var(--vs-hover)!important}
+html[data-theme][data-look="glass"] .st-theme.is-on,html[data-theme][data-look="glass"] .st-tile.is-on{border-color:var(--theme-primary)!important;box-shadow:inset 0 0 0 1px var(--theme-primary),0 8px 20px -12px var(--theme-primary)!important}
+html[data-theme][data-look="glass"] .st-theme-swatch{border-radius:8px!important}
+html[data-theme][data-look="glass"] .st-seg{border-radius:999px!important;padding:3px!important}
+html[data-theme][data-look="glass"] .st-seg button{border-radius:999px!important}
+html[data-theme][data-look="glass"] .st-code{border-radius:var(--fr-r-sm)!important}
+html[data-theme][data-look="glass"] .vs-table{border-radius:var(--fr-r);padding:6px;background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop)}
+html[data-theme][data-look="glass"] .vs-table .vs-tr{border-radius:10px;border-bottom:0!important}
+html[data-theme][data-look="glass"] .vs-table .vs-tr:not(.vs-th):hover{background:var(--vs-hover)}
+html[data-theme][data-look="glass"] .vs-quizcard{flex-wrap:wrap;gap:12px}
+html[data-theme][data-look="glass"] .vs-quizcard>.min-w-0{flex:1 1 auto;min-width:0;width:100%}
+html[data-theme][data-look="glass"] .vs-quizcard .vs-row-sub{white-space:normal}
 .ls-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 @media (max-width:600px){
   html[data-theme] .ls-new{flex-wrap:wrap}
@@ -360,8 +372,8 @@ html[data-theme] input.np-ask-in.tk-in:not([type=checkbox]):not([type=radio]),ht
    ::after = three slow colour pools from the theme (primary, a hue-shifted partner, a warm accent)
    ::before = a faint dot grid that fades out toward the edges, plus film grain
    Gradients only and static: a moving layer would force every glass panel to re-blur each frame. */
-html[data-theme] body::after,html[data-theme] body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
-html[data-theme] body::after{
+html[data-theme][data-look="glass"] body::after,html[data-theme][data-look="glass"] body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
+html[data-theme][data-look="glass"] body::after{
   --c1:var(--theme-primary);
   --c2:oklch(from var(--theme-primary) l c calc(h + 70));
   --c3:oklch(from var(--theme-primary) calc(l + .05) c calc(h - 120));
@@ -370,7 +382,7 @@ html[data-theme] body::after{
     radial-gradient(38vmax 30vmax at 12% 88%,color-mix(in oklab,var(--c2) 22%,transparent),transparent 70%),
     radial-gradient(30vmax 24vmax at 55% 55%,color-mix(in oklab,var(--c3) 10%,transparent),transparent 70%);
 }
-html[data-theme] body::before{
+html[data-theme][data-look="glass"] body::before{
   z-index:-1;
   background-image:
     radial-gradient(color-mix(in oklab,var(--theme-text-primary) 16%,transparent) 1px,transparent 1.4px),
@@ -379,4 +391,4 @@ html[data-theme] body::before{
   -webkit-mask-image:radial-gradient(120% 90% at 60% 30%,#000 30%,transparent 85%);mask-image:radial-gradient(120% 90% at 60% 30%,#000 30%,transparent 85%);
   opacity:.55;mix-blend-mode:soft-light;
 }
-html[data-theme] body.antialiased{background:transparent!important}
+html[data-theme][data-look="glass"] body.antialiased{background:transparent!important}

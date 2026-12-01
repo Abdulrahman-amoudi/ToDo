@@ -514,6 +514,8 @@ export default function Home() {
     return 'center';
   });
   const [settingsLoaded, setSettingsLoaded] = useState(true);
+  const [look, setLook] = useState<'simple' | 'glass'>('simple');
+  useEffect(() => { try { if (localStorage.getItem('vibe_look') === 'glass') setLook('glass'); } catch {} }, []);
 
   // Settings UI transient states
   const [showApiKey, setShowApiKey] = useState(false);
@@ -2497,6 +2499,17 @@ export default function Home() {
 
                 <section id="st-look" className="st-sec">
                   <header><h2>{ar ? 'المظهر' : 'Appearance'}</h2><p>{ar ? 'السمة تغيّر الألوان فقط. التصميم نفسه في كل مكان.' : 'A theme only changes colours; every screen keeps the same layout.'} <b>{themeName}</b></p></header>
+                  <div className="st-row">
+                    <div><b>{ar ? 'الشكل' : 'Style'}</b><p>{ar ? 'بسيط: مسطّح وهادئ. زجاجي: أسطح شفافة وخلفية ملوّنة.' : 'Simple is flat and quiet. Glass adds frosted panels and a coloured backdrop.'}</p></div>
+                    <div className="st-seg" role="radiogroup" aria-label="Style">
+                      {(['simple', 'glass'] as const).map(v => (
+                        <button key={v} type="button" role="radio" aria-checked={look === v} className={look === v ? 'is-on' : ''}
+                          onClick={() => { setLook(v); try { localStorage.setItem('vibe_look', v); } catch {} if (v === 'glass') document.documentElement.setAttribute('data-look', 'glass'); else document.documentElement.removeAttribute('data-look'); }}>
+                          {v === 'simple' ? (ar ? 'بسيط' : 'Simple') : (ar ? 'زجاجي' : 'Glass')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="st-seg" role="tablist">
                     {THEME_CATEGORIES.map(cat => <button key={cat} type="button" role="tab" aria-selected={themeCategory === cat} className={themeCategory === cat ? 'is-on' : ''} onClick={() => setThemeCategory(cat)}>{getLocalizedThemeCategory(cat, locale)}</button>)}
                   </div>
