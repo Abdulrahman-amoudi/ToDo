@@ -404,3 +404,6 @@ html[data-theme] .rd-find-list b{flex:none;width:40px;color:var(--vs-muted);font
 html[data-theme] .rd-find-list span{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 html[data-theme] .rd-find-note{margin:0;padding:10px;color:var(--vs-muted);font:500 13px var(--vs-sans)}
 html[data-theme] .rd-icon.is-on{background:var(--vs-hover);color:var(--vs-text)}
+.app-logo{flex:none;display:block;border-radius:22%}
+.vs-boot .app-logo{animation:vs-boot 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.vs-boot .app-logo{animation:none}}

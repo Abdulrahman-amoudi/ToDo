@@ -31,6 +31,7 @@ import { applyMutation, type Mutation } from '@/lib/tasks/logic';
 import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
 import CommandPalette, { type Command } from '@/components/CommandPalette';
+import AppLogo from '@/components/AppLogo';
 import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
 import dynamic from 'next/dynamic';
 
@@ -1761,7 +1762,7 @@ export default function Home() {
 
   if (loadingAuth) {
     // Server and first client render must match: nothing here may depend on localStorage.
-    return <div className="vs-boot" aria-busy="true"><span className="vs-boot-mark">V</span></div>;
+    return <div className="vs-boot" aria-busy="true"><AppLogo size={48} /></div>;
   }
 
   if (!session) {
@@ -2214,7 +2215,7 @@ export default function Home() {
       {/* Desktop sidebar (Notion-style); phones use the bottom tab bar */}
       <aside className="vs-side" aria-label="Main">
         <div className="vs-side-brand">
-          <span className="vs-side-logo" aria-hidden="true">V</span>
+          <AppLogo size={24} />
           <span className="vs-side-name">Vibe Study</span>
         </div>
         <button className="vs-side-search" onClick={() => window.dispatchEvent(new Event('vs:palette'))}>
