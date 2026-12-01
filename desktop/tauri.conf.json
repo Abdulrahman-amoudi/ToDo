@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Vibe Study",
+  "version": "0.2.0",
+  "identifier": "app.vibestudy.desktop",
+  "build": {
+    "frontendDist": "https://to-do-virid-beta.vercel.app"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Vibe Study",
+        "url": "https://to-do-virid-beta.vercel.app",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 380,
+        "minHeight": 560,
+        "center": true
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "appimage", "deb"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"],
+    "shortDescription": "Study app: tasks, PDFs, notes and quizzes",
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

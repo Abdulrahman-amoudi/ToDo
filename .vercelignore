@@ -48,3 +48,6 @@ docs/
 # Local demo-mode sample files and Rust sources (the built .wasm lives in public/wasm)
 public/demo/
 rust/
+
+# Desktop app sources (built by GitHub Actions)
+desktop/

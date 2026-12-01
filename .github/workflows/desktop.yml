@@ -1,0 +1,53 @@
+# Builds the Rust (Tauri) desktop app for Windows and Linux and attaches the installers to a GitHub release.
+# Run it from the Actions tab ("Run workflow") or by pushing a tag like desktop-v0.2.0.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop -> target
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tauriScript: npx --yes @tauri-apps/cli@^2
+          tagName: desktop-v__VERSION__
+          releaseName: Vibe Study desktop v__VERSION__
+          releaseBody: |
+            Native desktop app built with Rust (Tauri). A few MB instead of the old ~100 MB Electron build.
+            Windows: download the `-setup.exe`. Linux (CachyOS/Arch and others): the `.AppImage`; Debian/Ubuntu: the `.deb`.
+          releaseDraft: false
+          prerelease: false

@@ -2061,15 +2061,15 @@ export default function Home() {
 
                 {/* Windows Setup Installer Option */}
                 <a 
-                  href="/downloads/VibeTodosSetup.exe" 
-                  download="VibeTodosSetup.exe"
+                  href="https://github.com/Abdulrahman-amoudi/ToDo/releases/latest"
+                  target="_blank" rel="noreferrer"
                   className="w-full flex items-center justify-between py-3 px-4 rounded-2xl border transition-all font-semibold text-sm bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10"
                 >
                   <span className="flex items-center gap-2">
                     <Monitor size={18} className="text-blue-400" />
                     <span className="text-left">
-                      Windows Setup Installer (EXE)
-                      <span className="block text-[10px] font-normal text-zinc-400">Installs app, creates desktop & start menu shortcuts</span>
+                      Desktop app (Windows, Linux)
+                      <span className="block text-[10px] font-normal text-zinc-400">Native and lightweight: a few MB, built in Rust</span>
                     </span>
                   </span>
                   <Download size={14} className="opacity-60" />
@@ -3071,8 +3071,8 @@ export default function Home() {
 
               {/* Windows Setup Installer Option */}
               <a 
-                href="/downloads/VibeTodosSetup.exe" 
-                download="VibeTodosSetup.exe"
+                href="https://github.com/Abdulrahman-amoudi/ToDo/releases/latest"
+                target="_blank" rel="noreferrer"
                 className={`w-full flex items-center justify-between py-3 px-4 rounded-2xl border transition-all font-semibold text-sm ${
                   isDark 
                     ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' 
@@ -3082,8 +3082,8 @@ export default function Home() {
                 <span className="flex items-center gap-2">
                   <Monitor size={18} className="text-blue-500" />
                   <span className="text-left">
-                    Windows Setup Installer (EXE)
-                    <span className="block text-[10px] font-normal opacity-60">Installs app, creates desktop & start menu shortcuts</span>
+                    Desktop app (Windows, Linux)
+                    <span className="block text-[10px] font-normal opacity-60">Native and lightweight: a few MB, built in Rust</span>
                   </span>
                 </span>
                 <Download size={14} className="opacity-60" />

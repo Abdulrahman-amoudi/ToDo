@@ -1,0 +1,18 @@
+[package]
+name = "vibe-study"
+version = "0.2.0"
+description = "Vibe Study desktop app"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
