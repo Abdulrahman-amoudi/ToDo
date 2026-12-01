@@ -56,6 +56,15 @@ export function installDemoBackend() {
       const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
       return json({ note: { ...n, absolutePath: n.relativePath, frontmatter: {}, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
     }
+    if (url.startsWith('/api/obsidian/graph')) {
+      const nodes = DEMO_NOTES.map(n => ({ id: n.title.toLowerCase(), name: n.title, folder: n.folder }));
+      const links = DEMO_NOTES.flatMap(n => [...(DEMO_BODIES[n.id] || '').matchAll(/\[\[([^\]|#]+)/g)].map(m => ({ source: n.title.toLowerCase(), target: m[1].trim().toLowerCase() })));
+      return json({ nodes, links });
+    }
+    if (url.startsWith('/api/obsidian/search')) {
+      const q = decodeURIComponent(url.split('q=')[1] || '').toLowerCase();
+      return json({ results: DEMO_NOTES.filter(n => n.title.toLowerCase().includes(q)).map(note => ({ note })) });
+    }
     if (!url.startsWith('/api/data')) {
       if (url.startsWith('/api/')) return json({ demo: true });
       return realFetch(input, init);

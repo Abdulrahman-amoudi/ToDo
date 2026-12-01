@@ -50,6 +50,37 @@ interface NoteViewerProps {
   mascotColor?: string;
 }
 
+function NoteLinks({ title, outgoing, onOpen }: { title: string; outgoing: { target: string; alias?: string }[]; onOpen: (target: string) => void }) {
+  const [backlinks, setBacklinks] = useState<string[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const me = title.toLowerCase();
+    fetch('/api/obsidian/graph')
+      .then(r => r.json())
+      .then((g: { nodes?: { id: string; name: string }[]; links?: { source: string | { id: string }; target: string | { id: string } }[] }) => {
+        if (!alive) return;
+        const names = new Map((g.nodes || []).map(n => [n.id, n.name]));
+        const id = (v: string | { id: string }) => (typeof v === 'string' ? v : v.id);
+        const from = (g.links || []).filter(l => id(l.target) === me && id(l.source) !== me).map(l => names.get(id(l.source)) || id(l.source));
+        setBacklinks([...new Set(from)]);
+      })
+      .catch(() => alive && setBacklinks([]));
+    return () => { alive = false; };
+  }, [title]);
+  const uniqueOut = [...new Map(outgoing.map(l => [l.target, l])).values()];
+  if (!uniqueOut.length && !backlinks?.length) return null;
+  return (
+    <div className="nv-doc nv-links">
+      {uniqueOut.length > 0 && (
+        <section><h4>Links</h4><div>{uniqueOut.map(l => <button key={l.target} type="button" onClick={() => onOpen(l.target)}>{l.alias || l.target}</button>)}</div></section>
+      )}
+      {!!backlinks?.length && (
+        <section><h4>Linked from</h4><div>{backlinks.map(n => <button key={n} type="button" onClick={() => onOpen(n)}>{n}</button>)}</div></section>
+      )}
+    </div>
+  );
+}
+
 export default function NoteViewer({
   note,
   isLoading = false,
@@ -290,18 +321,22 @@ export default function NoteViewer({
     let codeBlockCount = 0;
     let listBuffer: string[] = [];
     let inList = false;
+    let listOrdered = false;
 
     const flushList = () => {
       if (inList && listBuffer.length > 0) {
-        elements.push(
-          <ul key={`list-${elements.length}`} className="my-3 space-y-1.5 list-disc list-inside pl-2 text-sm leading-relaxed">
-            {listBuffer.map((item, idx) => (
-              <li key={idx} className={isDark ? 'text-slate-200' : 'text-gray-800'}>
-                {renderInlineFormattedText(item)}
-              </li>
-            ))}
-          </ul>
-        );
+        const items = listBuffer.map((item, idx) => {
+          const task = item.match(/^\[( |x|X)\]\s+(.*)$/);
+          return (
+            <li key={idx} className={task ? 'nv-task' : undefined}>
+              {task && <span className="nv-box" data-on={task[1] !== ' ' ? '1' : undefined} aria-hidden="true" />}
+              <span>{renderInlineFormattedText(task ? task[2] : item)}</span>
+            </li>
+          );
+        });
+        elements.push(listOrdered
+          ? <ol key={`list-${elements.length}`} className="nv-list nv-ol">{items}</ol>
+          : <ul key={`list-${elements.length}`} className="nv-list">{items}</ul>);
         listBuffer = [];
         inList = false;
       }
@@ -432,6 +467,9 @@ export default function NoteViewer({
 
       const listMatch = line.match(/^(\s*)([-*]|\d+\.)\s+(.+)$/);
       if (listMatch) {
+        const ordered = /\d/.test(listMatch[2]);
+        if (inList && ordered !== listOrdered) flushList();
+        listOrdered = ordered;
         inList = true;
         listBuffer.push(listMatch[3]);
         continue;
@@ -735,30 +773,13 @@ export default function NoteViewer({
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto custom-scrollbar">
-              {renderMarkdownContent(editContent)}
+              <div className="nv-doc">{renderMarkdownContent(editContent)}</div>
             </div>
           )}
 
-          {/* Bidirectional Wikilinks Footer */}
-          {note.wikilinks && note.wikilinks.length > 0 && !pdfUrl && (
-            <div className="mt-8 pt-5 border-t border-dashed border-purple-500/20">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-purple-400 mb-2 flex items-center gap-1.5">
-                <Layers size={13} /> Connected Knowledge Nodes ({note.wikilinks.length})
-              </h4>
-              <div className="flex flex-wrap gap-2">
-                {note.wikilinks.map((link, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => onWikilinkClick && onWikilinkClick(link.target)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 transition-all active:scale-95"
-                  >
-                    <BookOpen size={12} className="text-purple-400" />
-                    <span>{link.alias || link.target}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+          {/* Links out of this note, and notes that link here (Obsidian-style) */}
+          {!pdfUrl && (
+            <NoteLinks title={note.title} outgoing={note.wikilinks || []} onOpen={(t) => onWikilinkClick && onWikilinkClick(t)} />
           )}
         </div>
 

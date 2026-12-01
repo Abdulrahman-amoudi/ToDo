@@ -9,7 +9,7 @@ import {
   PaintBucket, LogOut, Download, Smartphone, Repeat, Bell, Monitor, Flame, 
   Cpu, AlertCircle, Mic, Camera, GraduationCap, BookOpen, Sparkles, Brain, 
   CheckSquare, Layers, FileText, Smile, ArrowLeft, Database, Target, Zap, 
-  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network 
+  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network, Search 
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import {
@@ -30,6 +30,7 @@ import { DEMO, demoSession, installDemoBackend } from '@/lib/tasks/demo';
 import { applyMutation, type Mutation } from '@/lib/tasks/logic';
 import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
+import CommandPalette, { type Command } from '@/components/CommandPalette';
 import dynamic from 'next/dynamic';
 
 const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
@@ -1380,6 +1381,27 @@ export default function Home() {
     onCreate: createList,
   };
 
+  const paletteCommands = useMemo<Command[]>(() => {
+    const go = (tab: typeof activeTab) => () => { setSelectedNote(null); setShowQuizSession(false); setActiveTab(tab); if (tab === 'lists') setIsListView(true); };
+    const pages: Command[] = [
+      { id: 'p-home', label: 'Today', group: 'Pages', run: go('home') },
+      { id: 'p-lib', label: 'Library', group: 'Pages', run: go('library') },
+      { id: 'p-quiz', label: 'Quizzes', group: 'Pages', run: go('quizzes') },
+      { id: 'p-lists', label: 'All lists', group: 'Pages', keywords: 'tasks todo', run: go('lists') },
+      { id: 'p-due', label: 'Due today', group: 'Pages', keywords: 'overdue', run: go('today') },
+      { id: 'p-stats', label: 'Progress', group: 'Pages', keywords: 'stats streak', run: go('stats') },
+      { id: 'p-set', label: 'Settings', group: 'Pages', keywords: 'theme gemini key language', run: go('settings') },
+    ];
+    const lists: Command[] = categories.map(c => ({ id: `l-${c.id}`, label: c.name, group: 'Lists', hint: c.type === 'study' ? 'Study' : `${todos.filter(t => t.categoryId === c.id && !t.completed).length} open`,
+      run: () => { setSelectedNote(null); setShowQuizSession(false); setActiveTab('lists'); handleCategoryClick(c); } }));
+    const docs: Command[] = vaultNotes.map(n => ({ id: `d-${n.id}`, label: n.title, group: 'Documents', hint: n.folder, keywords: (n.tags || []).join(' '),
+      run: () => { setActiveTab('library'); setShowQuizSession(false); handleSelectNote(n); } }));
+    const tasks: Command[] = todos.filter(t => !t.completed).map(t => ({ id: `t-${t.id}`, label: t.text, group: 'Tasks', hint: categories.find(c => c.id === t.categoryId)?.name,
+      run: () => { const c = categories.find(x => x.id === t.categoryId); if (c) { setSelectedNote(null); setActiveTab('lists'); handleCategoryClick(c); } } }));
+    return [...pages, ...lists, ...docs, ...tasks];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories, todos, vaultNotes]);
+
   const filteredTodos = todos.filter(t => {
     if (activeTab === 'lists') return t.categoryId === activeCategory;
     if (activeTab === 'today') {
@@ -2192,6 +2214,9 @@ export default function Home() {
           <span className="vs-side-logo" aria-hidden="true">V</span>
           <span className="vs-side-name">Vibe Study</span>
         </div>
+        <button className="vs-side-search" onClick={() => window.dispatchEvent(new Event('vs:palette'))}>
+          <Search size={15} /><span>{locale === 'ar' ? 'بحث' : 'Search'}</span><kbd>Ctrl K</kbd>
+        </button>
         <nav className="vs-side-nav">
           {([
             ['home', <Clock key="i" size={16} />, locale === 'ar' ? 'اليوم' : 'Today'],
@@ -2912,6 +2937,8 @@ export default function Home() {
       </div>
       )}
       
+      <CommandPalette commands={paletteCommands} onAddTask={(text) => optimistic({ type: 'ADD_TODO', id: `tmp-${Date.now()}`, text, categoryId: activeTab === 'lists' && !isListView ? activeCategory : 'default' })} />
+
       {/* Bottom Navigation */}
       {(() => {
         const activeColorHex = COLORS.find(c => c.id === mascotColor)?.hex;
