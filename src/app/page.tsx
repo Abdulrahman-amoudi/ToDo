@@ -26,6 +26,7 @@ import { createClient } from '@/lib/supabase/client';
 import { VAPID_PUBLIC_KEY } from '@/lib/push-config';
 import type { Todo, Category, ListType, Subtask, Attachment } from '@/types/todo';
 import NoteExplorer from '@/components/study/NoteExplorer';
+import { DEMO, demoSession, installDemoBackend } from '@/lib/tasks/demo';
 import dynamic from 'next/dynamic';
 
 const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
@@ -392,6 +393,7 @@ export default function Home() {
 
   // Auth Effect with bulletproof Remember This Device persistence
   useEffect(() => {
+    if (DEMO) { installDemoBackend(); setSession(demoSession); setLoadingAuth(false); return; }
     supabase.auth.getSession().then(async ({ data }: any) => {
       const session = data?.session;
       if (!session && typeof window !== 'undefined' && localStorage.getItem('vibe_remember_device') !== 'false') {
@@ -1032,28 +1034,8 @@ export default function Home() {
     if (res.status === 401) return;
     const data = await res.json();
     
-    // Auto-clear logic: Clear completed tasks (non-habit) every 12 hours
-    const uid = session.user.id;
-    const lastClear = localStorage.getItem(`${uid}_lastClear`);
-    const now = Date.now();
-    const twelveHours = 12 * 60 * 60 * 1000;
-    
-    let currentTodos = data.todos;
-    
-    if (!lastClear || now - parseInt(lastClear) > twelveHours) {
-      const hasCompleted = currentTodos.some((t: any) => t.completed && !t.isHabit);
-      if (hasCompleted) {
-        await fetch('/api/data', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'CLEAR_COMPLETED' })
-        });
-        currentTodos = currentTodos.filter((t: any) => !t.completed || t.isHabit);
-      }
-      localStorage.setItem(`${uid}_lastClear`, now.toString());
-    }
-
-    setTodos(currentTodos);
+    // Completed tasks are kept (no more 12-hour auto-delete); the list UI collapses them instead.
+    setTodos(data.todos);
     
     let cats = data.categories || [];
     if (!cats.find((c: any) => c.id === 'default')) {
