@@ -358,3 +358,7 @@ html[data-theme] .qz-question{font-size:21px}
 html[data-theme] body,html[data-theme] .vs-app{overflow-x:clip!important}
 html[data-theme] .vs-settings{overflow:visible!important}
 html[data-theme] .st-nav{top:28px!important}
+@media (min-width:900px){html[data-theme] .vs-app.vs-reading{padding-left:0!important}}
+/* the "Ask AI" input had the global boxed-input style inside its own box */
+html[data-theme] .rd-ask input,html[data-theme] .np-ask input{border:0!important;box-shadow:none!important}
+html[data-theme] input.np-ask-in.tk-in:not([type=checkbox]):not([type=radio]),html[data-theme] input.np-ask-in.tk-in:not([type=checkbox]):not([type=radio]):focus{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;height:36px}

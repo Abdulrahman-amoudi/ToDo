@@ -54,7 +54,8 @@ export function installDemoBackend() {
       const { notePath } = JSON.parse(String(init?.body || '{}'));
       const n = DEMO_NOTES.find(d => d.relativePath === notePath) || DEMO_NOTES[0];
       const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
-      return json({ note: { ...n, absolutePath: n.relativePath, frontmatter: {}, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
+      const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : {};
+      return json({ note: { ...n, absolutePath: n.relativePath, frontmatter, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
     }
     if (url.startsWith('/api/obsidian/graph')) {
       const nodes = DEMO_NOTES.map(n => ({ id: n.title.toLowerCase(), name: n.title, folder: n.folder }));

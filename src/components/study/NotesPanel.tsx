@@ -976,10 +976,10 @@ export const NotesPanel = React.memo(function NotesPanel({
             type="text"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
-            placeholder={locale === 'ar' ? 'اسأل بلوب عن أي نقطة في المستند...' : `Ask Gemini about ${docTitle || 'document'}...`}
+            placeholder={locale === 'ar' ? 'اسأل عن أي نقطة في المستند…' : 'Ask about this document…'}
             disabled={isAiLoading}
             dir="auto"
-            className="flex-1 bg-transparent text-sm font-medium text-white placeholder:text-[var(--theme-text-muted)] outline-none font-arabic"
+            className="tk-in np-ask-in flex-1 bg-transparent text-sm font-medium text-white placeholder:text-[var(--theme-text-muted)] outline-none font-arabic"
           />
           <button
             type="submit"
