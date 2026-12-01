@@ -29,9 +29,12 @@ export const DEMO_NOTES = [
   { id: 'n1', title: 'Subnetting cheat sheet', relativePath: 'Uni/Networking/Subnetting.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 840, lastModifiedMs: Date.now() - day },
   { id: 'n2', title: 'OSI model', relativePath: 'Uni/Networking/OSI model.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 1210, lastModifiedMs: Date.now() - 3 * day },
   { id: 'n3', title: 'Unit 11 — Cyber security assignment brief', relativePath: 'Uni/Cyber/Unit 11 brief.pdf', folder: 'Uni/Cyber', tags: ['pdf'], wordCount: 3400, lastModifiedMs: Date.now() - 2 * day },
+  { id: 'n5', title: 'History (long)', relativePath: 'Uni/History.md', folder: 'Uni', tags: [], wordCount: 15094, lastModifiedMs: Date.now() - 4 * day },
   { id: 'n4', title: 'Reading list', relativePath: 'Personal/Reading list.md', folder: 'Personal', tags: [], wordCount: 160, lastModifiedMs: Date.now() - 9 * day },
 ];
+const LONG = Array.from({ length: 300 }, (_, i) => `## Section ${i + 1}\n\nThe **treaty** of year ${1800 + i} changed trade routes across the region. See [[OSI model]] and #history notes.\n\n- point one about ${i}\n- point two with \`code\`\n1. first\n2. second\n\n> [!TIP] Remember the dates.\n\nالمعاهدة غيّرت طرق التجارة في المنطقة كلها، وكان لها أثر كبير على الاقتصاد.`).join('\n\n');
 const DEMO_BODIES: Record<string, string> = {
+  n5: '# History\n\n' + LONG,
   n1: '# Subnetting cheat sheet\n\nA /24 network has 256 addresses, 254 usable.\n\n## Steps\n1. Find the prefix length\n2. Work out the block size\n3. List the ranges\n\nSee [[OSI model]].',
   n2: '# OSI model\n\nSeven layers: physical, data link, network, transport, session, presentation, application.',
 };

@@ -59,7 +59,7 @@ const CODE_LANGUAGES = [
   'text'
 ];
 
-export default function BlockItem({
+function BlockItem({
   block,
   index,
   listNumber = 1,
@@ -539,3 +539,6 @@ export default function BlockItem({
     </div>
   );
 }
+
+// Re-render only when this block's own props change (handlers are stable, see BlockEditor).
+export default React.memo(BlockItem);

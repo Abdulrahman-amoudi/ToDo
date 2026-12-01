@@ -41,3 +41,9 @@ yarn-error.log*
 next-env.d.ts
 rust/arabic-core/target/
 public/pdfjs/
+
+# next-pwa build output
+public/sw.js
+public/swe-worker-*.js
+public/workbox-*.js
+public/worker-*.js

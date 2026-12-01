@@ -222,6 +222,12 @@ export default function NoteViewer({
     };
   }, [triggerSave]);
 
+  // A saved edit comes back as a new note.bodyContent: keep editing, just take the saved text if nothing newer is pending.
+  useEffect(() => {
+    if (!isDirtyRef.current) setEditContent(note?.bodyContent || '');
+  }, [note?.bodyContent]);
+
+  // Opening a different note resets the reader.
   useEffect(() => {
     setEditContent(note?.bodyContent || '');
     isDirtyRef.current = false;
@@ -233,7 +239,8 @@ export default function NoteViewer({
     if (note) {
       setScratchContent(localStorage.getItem(`scratch_${note.id}`) || '');
     }
-  }, [note?.id, note?.bodyContent]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note?.id]);
 
   const handleScratchChange = (val: string) => {
     setScratchContent(val);
