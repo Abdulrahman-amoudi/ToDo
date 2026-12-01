@@ -82,3 +82,100 @@ html[data-theme] .vs-bar.is-today{background:linear-gradient(180deg,color-mix(in
   html[data-theme] :is(.vs-panel,.vs-side,.vs-seg,.vs-search,.vs-kpis>*,.vs-quizcard){-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--theme-surface)!important}
 }
 html[data-theme] .vs-app{background:transparent!important}
+
+/* ---------- boot screen (identical on server and client) ---------- */
+.vs-boot{min-height:100dvh;display:grid;place-items:center;background:var(--theme-bg,#0e1622)}
+.vs-boot-mark{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font:700 22px/1 ui-sans-serif,system-ui;color:#fff;
+  background:linear-gradient(145deg,var(--theme-primary,#7cc4ff),color-mix(in oklab,var(--theme-primary,#7cc4ff) 55%,#000));
+  box-shadow:0 10px 30px -10px var(--theme-primary,#7cc4ff);animation:vs-boot 1.4s ease-in-out infinite}
+@keyframes vs-boot{50%{transform:scale(.92);opacity:.7}}
+@media (prefers-reduced-motion:reduce){.vs-boot-mark{animation:none}}
+
+/* ---------- floating rail + brand mark ---------- */
+@media (min-width:900px){
+  html[data-theme] .vs-side{inset:12px auto 12px 12px!important;width:232px;border-radius:20px!important;padding:14px 10px!important}
+  html[data-theme] .vs-app{padding-left:256px!important}
+}
+html[data-theme] .vs-side-brand{gap:10px!important;padding:2px 6px 16px!important;font-size:15px!important;font-weight:700!important;letter-spacing:-.01em}
+html[data-theme] .vs-side-logo{width:30px!important;height:30px!important;border-radius:9px!important;font:800 15px/1 var(--vs-sans)!important;color:#fff!important;
+  background:linear-gradient(145deg,color-mix(in oklab,var(--theme-primary) 85%,#fff),color-mix(in oklab,var(--theme-primary) 60%,#000))!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 6px 16px -6px var(--theme-primary)!important}
+html[data-theme] .vs-side-label{padding:18px 10px 6px!important;font-size:11px!important;font-weight:600!important;color:var(--vs-muted)!important;opacity:.8}
+html[data-theme] .vs-side-item{padding:8px 10px!important}
+html[data-theme] .vs-side-foot{border-top:1px solid var(--vs-line)!important;padding-top:10px!important}
+/* phone dock as glass */
+html[data-theme] .vt-dock{background:var(--fr-glass-strong)!important;-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);border:0!important;box-shadow:var(--fr-drop)!important;border-radius:22px!important}
+html[data-theme] .vt-dock-btn{border-radius:16px!important}
+html[data-theme] .vt-dock-btn.is-on{background:color-mix(in oklab,var(--theme-primary) 16%,transparent)!important;color:var(--vs-text)!important}
+
+/* =================== tasks (TaskList.tsx) =================== */
+html[data-theme] .tk-head{padding-top:28px}
+html[data-theme] .tk-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:4px 10px 4px 8px;border:0;border-radius:999px;background:var(--vs-hover);color:var(--vs-muted);font:500 12px var(--vs-sans);cursor:pointer}
+html[data-theme] .tk-back:hover{color:var(--vs-text)}
+html[data-theme] .tk-progress{margin-top:14px;height:6px;width:min(320px,100%);border-radius:99px;background:var(--vs-hover);overflow:hidden}
+html[data-theme] .tk-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,color-mix(in oklab,var(--theme-primary) 60%,#fff),var(--theme-primary));transition:width .4s cubic-bezier(.2,.7,.2,1)}
+.tk{display:flex;flex-direction:column;gap:14px;padding:8px 0 120px}
+html[data-theme] .tk-add{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:var(--fr-r);background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop);color:var(--vs-muted)}
+html[data-theme] .tk-add:focus-within{box-shadow:var(--fr-drop),0 0 0 2px var(--theme-focus-ring,rgba(124,196,255,.4))}
+html[data-theme] .tk-add input{flex:1;min-width:0;height:40px;border:0;background:transparent;color:var(--vs-text);font:500 15px var(--vs-sans);outline:none}
+html[data-theme] .tk-add input::placeholder{color:var(--vs-muted)}
+html[data-theme] .tk-more{flex:none;height:32px;padding:0 12px;border:0;border-radius:var(--fr-r-sm);background:var(--vs-hover);color:var(--vs-muted);font:500 12px var(--vs-sans);cursor:pointer}
+html[data-theme] .tk-more:hover{color:var(--vs-text)}
+html[data-theme] .tk-list{list-style:none;margin:0;padding:6px;border-radius:var(--fr-r);background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop)}
+html[data-theme] .tk-row{border-radius:12px;transition:background .15s ease}
+html[data-theme] .tk-row+.tk-row{margin-top:2px}
+html[data-theme] .tk-row:hover,html[data-theme] .tk-row.is-open{background:var(--vs-hover)}
+html[data-theme] .tk-main{display:flex;align-items:center;gap:12px;padding:10px 12px}
+html[data-theme] .tk-check{flex:none;width:22px;height:22px;border-radius:7px;border:1.5px solid color-mix(in oklab,var(--vs-text) 35%,transparent);background:transparent;display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s,transform .12s}
+html[data-theme] .tk-check svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:16;stroke-dashoffset:16;transition:stroke-dashoffset .25s ease .05s}
+html[data-theme] .tk-check:hover{border-color:var(--theme-primary)}
+html[data-theme] .tk-check:active{transform:scale(.86)}
+html[data-theme] .tk-check[data-on]{background:var(--theme-primary);border-color:var(--theme-primary)}
+html[data-theme] .tk-check[data-on] svg{stroke-dashoffset:0}
+html[data-theme] .tk-row[data-late] .tk-check{border-color:var(--vs-warn)}
+html[data-theme] .tk-habit{flex:none;position:relative;width:26px;height:26px;margin:-2px;border:0;padding:0;background:none;cursor:pointer;display:grid;place-items:center}
+html[data-theme] .tk-habit svg{position:absolute;inset:0;transform:rotate(-90deg)}
+html[data-theme] .tk-habit circle{fill:none;stroke-width:3.5;stroke:var(--vs-hover)}
+html[data-theme] .tk-habit circle+circle{stroke:var(--theme-primary);stroke-linecap:round;transition:stroke-dasharray .35s ease}
+html[data-theme] .tk-habit span{font:700 10px var(--vs-sans);color:var(--vs-text);font-variant-numeric:tabular-nums}
+html[data-theme] .tk-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;border:0;background:none;padding:0;text-align:start;cursor:pointer;color:inherit}
+html[data-theme] .tk-text{font:500 15px/1.35 var(--vs-sans);color:var(--vs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme] .tk-row.is-open .tk-text{white-space:normal}
+html[data-theme] .tk-row.is-done .tk-text{color:var(--vs-muted);text-decoration:line-through;text-decoration-color:color-mix(in oklab,var(--vs-muted) 60%,transparent)}
+html[data-theme] .tk-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font:500 12px var(--vs-sans);color:var(--vs-muted)}
+html[data-theme] .tk-meta:empty{display:none}
+html[data-theme] .tk-meta>span{display:inline-flex;align-items:center;gap:4px}
+html[data-theme] .tk-late{color:var(--vs-warn)!important}
+html[data-theme] .tk-streak{color:#f59e0b!important}
+html[data-theme] .tk-prio::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+html[data-theme] [data-p="high"]{--p:#f87171}html[data-theme] [data-p="medium"]{--p:#fbbf24}html[data-theme] [data-p="low"]{--p:#60a5fa}
+html[data-theme] .tk-prio{color:var(--p)!important}
+html[data-theme] .tk-chev{flex:none;color:var(--vs-muted);opacity:0;transition:opacity .15s,transform .2s}
+html[data-theme] .tk-row:hover .tk-chev{opacity:.7}
+html[data-theme] .tk-row.is-open .tk-chev{opacity:1;transform:rotate(180deg)}
+html[data-theme] .tk-detail{display:flex;flex-direction:column;gap:12px;padding:4px 12px 14px 46px;animation:fr-in .2s ease both}
+html[data-theme] .tk-field{display:flex;align-items:center;gap:10px;font:500 13px var(--vs-sans);color:var(--vs-muted)}
+html[data-theme] .tk-field>span{width:56px}
+html[data-theme] .tk-seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--vs-hover)}
+html[data-theme] .tk-seg button{height:26px;padding:0 12px;border:0;border-radius:999px;background:none;color:var(--vs-muted);font:600 12px var(--vs-sans);cursor:pointer}
+html[data-theme] .tk-seg button.is-on{background:var(--p);color:#111}
+html[data-theme] .tk-field input[type=date]{height:32px;padding:0 10px;border:0;border-radius:var(--fr-r-sm);background:var(--vs-hover);color:var(--vs-text);font:500 13px var(--vs-sans);color-scheme:inherit}
+html[data-theme] .tk-icon{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--vs-muted);cursor:pointer}
+html[data-theme] .tk-icon:hover{background:var(--vs-hover);color:var(--vs-text)}
+html[data-theme] .tk-atts{display:flex;gap:8px;overflow-x:auto}
+html[data-theme] .tk-att{flex:none;width:96px;height:96px;border-radius:12px;overflow:hidden;background:var(--vs-hover);display:grid;place-items:center;color:var(--vs-muted)}
+html[data-theme] .tk-att img,html[data-theme] .tk-att video{width:100%;height:100%;object-fit:cover}
+html[data-theme] .tk-att audio{width:90px}
+html[data-theme] .tk-foot{display:flex;justify-content:flex-end}
+html[data-theme] .tk-del{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:0;border-radius:var(--fr-r-sm);background:none;color:var(--vs-warn);font:600 12px var(--vs-sans);cursor:pointer}
+html[data-theme] .tk-del:hover{background:color-mix(in oklab,var(--vs-warn) 14%,transparent)}
+html[data-theme] .tk-empty{margin:0;padding:28px 16px;text-align:center;color:var(--vs-muted);font:500 14px var(--vs-sans);border-radius:var(--fr-r);border:1px dashed var(--vs-line)}
+html[data-theme] .tk-done-toggle{display:inline-flex;align-items:center;gap:6px;margin:4px 0 8px;padding:4px 8px;border:0;background:none;color:var(--vs-muted);font:600 13px var(--vs-sans);cursor:pointer;border-radius:8px}
+html[data-theme] .tk-done-toggle:hover{background:var(--vs-hover);color:var(--vs-text)}
+html[data-theme] .tk-done-toggle svg{transform:rotate(-90deg);transition:transform .2s}
+html[data-theme] .tk-done-toggle svg.is-up{transform:none}
+html[data-theme] .tk-done-toggle em{font-style:normal;font-variant-numeric:tabular-nums;opacity:.7}
+@media (prefers-reduced-motion:reduce){html[data-theme] .tk-check svg,html[data-theme] .tk-progress span{transition:none}}
+html[data-theme] .tk-add input{border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important;border-radius:0!important}
+html[data-theme] .tk,html[data-theme] .tk-head{max-width:760px}
+html[data-theme] .tk-add input.tk-in:not([type=checkbox]):not([type=radio]),html[data-theme] .tk-add input.tk-in:not([type=checkbox]):not([type=radio]):focus{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;outline:0!important}

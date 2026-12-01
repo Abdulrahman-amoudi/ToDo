@@ -11,6 +11,7 @@ const withPWA = withPWAInit({
 
 const nextConfig: NextConfig = {
   turbopack: {},
+  devIndicators: false,
 };
 
 export default withPWA(nextConfig);

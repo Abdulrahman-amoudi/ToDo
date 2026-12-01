@@ -27,6 +27,8 @@ import { VAPID_PUBLIC_KEY } from '@/lib/push-config';
 import type { Todo, Category, ListType, Subtask, Attachment } from '@/types/todo';
 import NoteExplorer from '@/components/study/NoteExplorer';
 import { DEMO, demoSession, installDemoBackend } from '@/lib/tasks/demo';
+import { applyMutation, type Mutation } from '@/lib/tasks/logic';
+import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import dynamic from 'next/dynamic';
 
 const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
@@ -1057,8 +1059,10 @@ export default function Home() {
     }
   }, [session]);
 
+  const mutateSeqRef = useRef(0);
   const mutate = async (body: any) => {
     if (!session) return;
+    const seq = ++mutateSeqRef.current;
 
     // Durable Offline WAL logging before network fetch
     const mutationType: MutationType = body?.type?.includes('CATEGORY') ? 'MUTATE_CATEGORY' : 'MUTATE_TODO';
@@ -1089,6 +1093,8 @@ export default function Home() {
       }
 
       const data = await res.json();
+      // A newer edit is already on screen: don't let this older server copy undo it.
+      if (seq !== mutateSeqRef.current) return data;
       setTodos(data.todos);
       
       let cats = data.categories || [];
@@ -1330,6 +1336,23 @@ export default function Home() {
     await mutate({ type: 'DELETE_TODO', id });
     setTimeout(() => triggerMascot('idle', 'neutre'), 2500);
   };
+
+  // Instant edits: update the screen first, then sync (mutate reconciles with the server copy).
+  const optimistic = (body: Mutation) => {
+    setTodos(prev => applyMutation({ todos: prev, categories }, body).todos);
+    return mutate(body);
+  };
+  const quickAddTodo = (text: string) => {
+    triggerMascot('wide', 'surpris');
+    optimistic({ type: 'ADD_TODO', id: `tmp-${Date.now()}`, text, categoryId: activeTab === 'lists' ? activeCategory : 'default' });
+  };
+  const taskActions = useMemo<TaskActions>(() => ({
+    onToggle: (t) => (t.isHabit ? incrementHabit(t) : toggleTodo(t.id, t.completed)),
+    onDelete: (id) => deleteTodo(id),
+    onPriority: (id, priority) => { optimistic({ type: 'SET_PRIORITY', id, priority }); },
+    onDue: (id, dueDate) => { optimistic({ type: 'SET_DUE_DATE', id, dueDate }); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [todos, categories, activeCategory]);
 
   const filteredTodos = todos.filter(t => {
     if (activeTab === 'lists') return t.categoryId === activeCategory;
@@ -1686,7 +1709,8 @@ export default function Home() {
   };
 
   if (loadingAuth) {
-    return <div className={`min-h-screen ${bgTheme} flex flex-col items-center justify-center`}><BloubMascot keep size={96} state="idle" expression="heureux" shape={mascotShape} color={mascotColor} /><p className="mt-4 text-gray-500 text-sm font-medium animate-pulse">Loading...</p></div>;
+    // Server and first client render must match: nothing here may depend on localStorage.
+    return <div className="vs-boot" aria-busy="true"><span className="vs-boot-mark">V</span></div>;
   }
 
   if (!session) {
@@ -2182,10 +2206,10 @@ export default function Home() {
         className="fixed top-0 left-1/2 -translate-x-1/2 w-[720px] max-w-[100vw] h-[380px] rounded-full blur-[120px] pointer-events-none opacity-25 sm:opacity-35 transition-all duration-700 -z-0"
         style={{ background: 'radial-gradient(circle, var(--theme-primary,#3b82f6) 0%, transparent 70%)' }}
       />
-      <main className={`w-full ${selectedNote ? 'max-w-[100vw] px-0 md:px-4' : (!isListView && activeTab === 'lists' && activeCatObj?.type === 'study') ? 'max-w-[100vw] px-2 sm:px-6' : (activeTab === 'home' || activeTab === 'library' || activeTab === 'quizzes') ? 'max-w-5xl px-4 pb-28' : (activeTab === 'settings' ? 'max-w-5xl px-4 pb-28' : activeTab === 'stats' ? 'max-w-5xl mx-auto px-4 md:px-8 pt-6 pb-28' : isListView ? 'max-w-md md:max-w-3xl lg:max-w-4xl px-4 sm:px-6' : 'max-w-md md:max-w-2xl px-4')} mx-auto ${selectedNote ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-[100dvh] pb-24'} flex flex-col relative transition-all duration-500`}>
+      <main className={`w-full ${selectedNote ? 'max-w-[100vw] px-0 md:px-4' : (!isListView && activeTab === 'lists' && activeCatObj?.type === 'study') ? 'max-w-[100vw] px-2 sm:px-6' : (activeTab === 'home' || activeTab === 'library' || activeTab === 'quizzes') ? 'max-w-5xl px-4 pb-28' : (activeTab === 'settings' ? 'max-w-5xl px-4 pb-28' : activeTab === 'stats' ? 'max-w-5xl mx-auto px-4 md:px-8 pt-6 pb-28' : 'max-w-5xl px-4 pb-28')} mx-auto ${selectedNote ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-[100dvh] pb-24'} flex flex-col relative transition-all duration-500`}>
         {/* Header */}
         {(activeTab === 'lists' || activeTab === 'today') && !selectedNote && (
-          <header className="pt-6 pb-2 px-2 relative z-30 transition-colors duration-500">
+          <header className="pt-6 pb-2 px-6 relative z-30 transition-colors duration-500">
             {activeTab === 'lists' && isListView ? (
               /* Hero Header Banner for My Lists */
               (() => {
@@ -2221,36 +2245,26 @@ export default function Home() {
                 );
               })()
             ) : (
-              /* Regular Header for inside individual list or Today */
-              <div className="flex justify-between items-center py-3 px-5 rounded-2xl bg-[var(--theme-bg,#080b14)]/95 backdrop-blur-md border border-[var(--theme-border-subtle,rgba(255,255,255,0.08))]">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    {!isListView && activeTab === 'lists' && (
-                      <button 
-                        onClick={() => { setIsListView(true); setShowStudyExplorer(false); }}
-                        className="p-1.5 -ml-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors"
-                        title="Back to Lists"
-                      >
-                        <ArrowLeft size={18} />
-                      </button>
-                    )}
-                    <div>
-                      <h1 className={`text-2xl sm:text-3xl font-display font-bold tracking-tight transition-colors ${t.textPrimary}`}>
-                        {activeTab === 'lists' ? activeCatObj?.name : 'Today'}
-                      </h1>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        {!isListView && activeTab === 'lists' && activeCatObj?.type === 'study' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--theme-primary,#3b82f6)]/15 text-[var(--theme-primary,#3b82f6)] border border-[var(--theme-primary,#3b82f6)]/20">
-                            <GraduationCap size={12} /> Study
-                          </span>
-                        ) : (
-                          <p className={`text-xs font-mono transition-colors ${t.textSecondary}`}>{completedCount} of {totalCount} completed</p>
-                        )}
-                      </div>
+              /* Header inside one list, or Today */
+              <div className="vs-head tk-head">
+                <div className="min-w-0">
+                  {!isListView && activeTab === 'lists' && (
+                    <button className="tk-back" onClick={() => { setIsListView(true); setShowStudyExplorer(false); }}>
+                      <ArrowLeft size={14} /> All lists
+                    </button>
+                  )}
+                  <h1 className="vs-h1">{activeTab === 'lists' ? activeCatObj?.name : 'Today'}</h1>
+                  <p className="vs-lede">
+                    {!isListView && activeTab === 'lists' && activeCatObj?.type === 'study'
+                      ? 'Study workspace'
+                      : totalCount ? <><b>{completedCount}</b> of <b>{totalCount}</b> done</> : 'No tasks yet'}
+                  </p>
+                  {totalCount > 0 && !(activeTab === 'lists' && activeCatObj?.type === 'study') && (
+                    <div className="tk-progress" role="progressbar" aria-valuenow={Math.round((completedCount / totalCount) * 100)} aria-valuemin={0} aria-valuemax={100}>
+                      <span style={{ width: `${(completedCount / totalCount) * 100}%` }} />
                     </div>
-                  </div>
+                  )}
                 </div>
-
               </div>
             )}
           </header>
@@ -2941,7 +2955,7 @@ export default function Home() {
           ) : activeTab === 'lists' && !isListView ? (
             /* Main Workspace View: Branching based on List Type (Study vs ToDo) */
             <div className={selectedNote ? "h-full flex flex-col min-h-0 flex-1" : ""}>
-            {!selectedNote && activeTab === "lists" && !isListView && (
+            {!selectedNote && activeTab === "lists" && !isListView && activeCatObj.type === 'study' && (
                <div className="mb-4 flex items-center gap-2 text-xs font-medium text-[var(--theme-text-muted)]">
                  <button 
                    onClick={() => { setIsListView(true); setShowStudyExplorer(false); }} 
@@ -3244,168 +3258,13 @@ export default function Home() {
                 )}
               </div>
             ) : (
-              /* Classic ToDo Task List View */
-              <div>
-                {/* Add Task FAB */}
-                <button
-                  onClick={() => setShowAddModal(true)}
-                  className="pn-fab fixed bottom-24 right-6 sm:right-[calc(50%-13rem)] w-14 h-14 bg-[var(--theme-primary,#3b82f6)] text-white rounded-full shadow-xl shadow-[var(--theme-primary,#3b82f6)]/30 flex items-center justify-center hover:brightness-110 transition-all hover:scale-105 active:scale-95 z-40"
-                >
-                  <Plus size={28} />
-                </button>
-
-                <ul className="space-y-3 pb-8 relative">
-                  <AnimatePresence mode="popLayout">
-                  {filteredTodos.length === 0 && (
-                    <motion.li layout initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="py-6">
-                      <div className={`p-6 rounded-2xl border border-dashed text-center flex flex-col items-center justify-center transition-all ${isDark ? 'border-zinc-800 bg-zinc-900/20' : 'border-gray-200 bg-gray-50/50'}`}>
-                        <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 mb-2.5">
-                          <CheckCircle2 size={18} className="text-emerald-400" />
-                        </div>
-                        <h4 className={`text-sm font-semibold mb-0.5 ${t.textPrimary}`}>No tasks remaining</h4>
-                        <p className={`text-xs ${t.textMuted}`}>You&apos;re clear for today — all caught up!</p>
-                      </div>
-                    </motion.li>
-                  )}
-                  {filteredTodos
-                    .slice()
-                    .sort((a, b) => Number(b.id) - Number(a.id))
-                    .map(todo => {
-                      const isExpanded = expandedTask === todo.id;
-                      const isOverdue = !todo.completed && todo.dueDate && new Date(todo.dueDate) < new Date();
-
-                      return (
-                        <motion.li 
-                          layout
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, x: -24, rotate: -1.5 }}
-                          transition={{ duration: 0.2 }}
-                          key={todo.id}
-                          data-late={isOverdue && !todo.completed ? '1' : undefined} className={`pn-task rounded-2xl border transition-all duration-200 overflow-hidden ${todo.completed ? t.cardMuted + ' opacity-60' : isOverdue ? (isDark ? 'bg-red-950/30 border-red-900 shadow-red-900/20' : 'bg-red-50 border-red-200 shadow-red-100') : t.card}`}
-                        >
-                          <div className="flex items-center gap-3 px-4 py-3.5">
-                            {todo.isHabit ? (
-                              <button onClick={() => incrementHabit(todo)} className="flex-shrink-0">
-                                {todo.completed ? (
-                                  <CheckCircle2 size={22} className={isDark ? "text-slate-500" : "text-gray-800"} />
-                                ) : (
-                                  <div className={`w-8 h-8 rounded-full border flex items-center justify-center text-[10px] font-black transition-all active:scale-90 ${
-                                    isDark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-gray-200 bg-gray-50 text-gray-700'
-                                  }`}>
-                                    {(todo.habitCompletedCount || 0)}/{(todo.habitFrequency || 1)}
-                                  </div>
-                                )}
-                              </button>
-                            ) : (
-                              <button onClick={() => toggleTodo(todo.id, todo.completed)} data-on={todo.completed ? '1' : undefined} data-late={isOverdue ? '1' : undefined} aria-label={todo.completed ? 'Mark as not done' : 'Mark as done'} className="pn-check flex-shrink-0">
-                                {todo.completed
-                                  ? <CheckCircle2 size={22} className={isDark ? "text-slate-500" : "text-gray-800"} />
-                                  : <Circle size={22} className={isOverdue ? 'text-red-400' : isDark ? 'text-slate-600' : 'text-gray-300'} />
-                                }
-                              </button>
-                            )}
-
-                            <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setExpandedTask(isExpanded ? null : todo.id)}>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p dir="auto" className={`text-sm font-medium ${isExpanded ? 'break-words whitespace-normal' : 'truncate'} ${todo.completed ? 'line-through ' + t.textMuted : isOverdue ? 'text-red-500' : t.textPrimary}`}>
-                                  {todo.text}
-                                </p>
-                                {todo.attachments && todo.attachments.length > 0 && (
-                                  <div className="flex gap-2 w-full mt-2 overflow-x-auto custom-scrollbar pb-1">
-                                    {todo.attachments.map((att, i) => (
-                                      <div key={i} className="flex-shrink-0 relative rounded-xl overflow-hidden bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 h-24 w-24 flex items-center justify-center">
-                                        {att.type === 'image' && <img src={att.url} className="object-cover w-full h-full" alt="attachment" />}
-                                        {att.type === 'video' && <video src={att.url} controls className="object-cover w-full h-full" />}
-                                        {att.type === 'audio' && (
-                                          <div className="flex flex-col items-center justify-center gap-1 w-full h-full">
-                                            <Mic size={24} className="text-blue-500" />
-                                            <audio src={att.url} controls className="h-6 w-20 scale-75 transform origin-center" />
-                                          </div>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                                {todo.isHabit && (todo.habitStreak || 0) > 0 && (
-                                  <span className="flex-shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400">
-                                    <Flame size={10} className="fill-current text-orange-500" />
-                                    {todo.habitStreak}d
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                {todo.isHabit ? (
-                                  <span className={`text-[10px] flex items-center gap-1 ${t.textMuted}`}>
-                                    <Repeat size={10} />
-                                    {todo.habitDays && todo.habitDays.length > 0 ? todo.habitDays.join(', ') : 'Every day'}
-                                  </span>
-                                ) : (
-                                  todo.dueDate && (
-                                    <span className={`text-xs flex items-center gap-1 ${isOverdue ? 'text-red-400 font-semibold' : t.textMuted}`}>
-                                      {isOverdue && <AlertCircle size={12} className="text-red-400" />}
-                                      {isOverdue ? 'Overdue ' : ''}
-                                      {new Date(todo.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                                    </span>
-                                  )
-                                )}
-                              </div>
-                            </div>
-
-                            {todo.priority && (
-                              <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: PRIORITY_COLOR[todo.priority] }} />
-                            )}
-
-                            <button onClick={() => setExpandedTask(isExpanded ? null : todo.id)} className={`transition-colors flex-shrink-0 ${isDark ? 'text-slate-500 hover:text-slate-300' : 'text-gray-300 hover:text-gray-500'}`}>
-                              {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                            </button>
-
-                            <button onClick={() => deleteTodo(todo.id)} className="text-gray-300 hover:text-red-400 transition-colors flex-shrink-0">
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-
-                          {isExpanded && (
-                            <div className={`border-t px-4 py-3 space-y-3 ${isDark ? 'border-slate-700/50' : 'border-gray-100'}`}>
-                              <div className="flex items-center gap-2">
-                                <Flag size={14} className={t.textMuted} />
-                                <span className={`text-xs mr-1 ${t.textMuted}`}>Priority:</span>
-                                {(['high', 'medium', 'low'] as const).map(p => (
-                                  <button key={p}
-                                    data-on={todo.priority === p ? '1' : undefined}
-                                    data-p={p}
-                                    onClick={() => mutate({ type: 'SET_PRIORITY', id: todo.id, priority: p }).then(d => { if (d) { setTodos(d.todos); setCategories(d.categories); } })}
-                                    className={`pn-prio px-2 py-0.5 rounded-full text-xs font-medium transition-all border ${
-                                      todo.priority === p ? 'text-white border-transparent' : isDark ? 'text-slate-400 border-slate-700' : 'text-gray-500 border-gray-200'
-                                    }`}
-                                    style={todo.priority === p ? { backgroundColor: PRIORITY_COLOR[p] } : {}}
-                                  >
-                                    {PRIORITY_LABEL[p]}
-                                  </button>
-                                ))}
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <Calendar size={14} className={t.textMuted} />
-                                <span className={`text-xs ${t.textMuted}`}>Due:</span>
-                                <input type="date"
-                                  value={todo.dueDate ? todo.dueDate.split('T')[0] : ''}
-                                  onChange={e => mutate({ type: 'SET_DUE_DATE', id: todo.id, dueDate: e.target.value }).then(d => { if (d) { setTodos(d.todos); setCategories(d.categories); } })}
-                                  className={`text-xs rounded-lg px-2 py-1 outline-none ${t.input}`}
-                                />
-                                {todo.dueDate && (
-                                  <button onClick={() => mutate({ type: 'SET_DUE_DATE', id: todo.id, dueDate: null }).then(d => { if (d) { setTodos(d.todos); setCategories(d.categories); } })}
-                                    className={`hover:text-red-400 ${t.textMuted}`}><X size={12} /></button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </motion.li>
-                      );
-                    })}
-                  </AnimatePresence>
-                </ul>
-              </div>
+              /* ToDo list view */
+              <TaskList
+                todos={filteredTodos}
+                actions={taskActions}
+                onQuickAdd={quickAddTodo}
+                onOpenComposer={() => setShowAddModal(true)}
+              />
             )}
           </div>
         ) : null}
