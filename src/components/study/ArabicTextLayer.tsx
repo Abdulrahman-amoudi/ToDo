@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useMemo, useEffect, useState, useRef } from 'react';
-import { processPageTextContent, ProcessedTextLine } from '@/lib/pdf/arabic-bidi';
+import { processPageTextContent, ProcessedTextLine, setFastReorder } from '@/lib/pdf/arabic-bidi';
+import { loadArabicWasm } from '@/lib/pdf/arabic-wasm';
+
+loadArabicWasm(setFastReorder);
 
 export interface ArabicTextLayerProps {
   pageNumber?: number;
