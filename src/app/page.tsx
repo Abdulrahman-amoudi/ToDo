@@ -9,8 +9,7 @@ import {
   PaintBucket, LogOut, Download, Smartphone, Repeat, Bell, Monitor, Flame, 
   Cpu, AlertCircle, Mic, Camera, GraduationCap, BookOpen, Sparkles, Brain, 
   CheckSquare, Layers, FileText, Smile, ArrowLeft, Database, Target, Zap, 
-  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network, Search 
-} from 'lucide-react';
+  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network, Search, Pin } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import {
   getLocalizedShape,
@@ -33,6 +32,7 @@ import ListsOverview, { type ListActions } from '@/components/tasks/ListsOvervie
 import CommandPalette, { type Command } from '@/components/CommandPalette';
 import AppLogo from '@/components/AppLogo';
 import LibraryRowMenu from '@/components/study/LibraryRowMenu';
+import { DocBadge, parseDocIcon } from '@/components/study/DocIcon';
 import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags, isPdfDoc } from '@/lib/library/actions';
 import LibraryFolders from '@/components/study/LibraryFolders';
 import HighlightsView from '@/components/study/HighlightsView';
@@ -2815,7 +2815,7 @@ export default function Home() {
             void libCoverTick;
             const fromLibMenu = (e: React.SyntheticEvent) => !!(e.target as Element).closest?.('.lb-menu-wrap, .lb-card-menu, .ls-menu');
             const docMenu = (n: ObsidianNoteSummary) => <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} icon={docIcon(n)} pinned={isPinned(n)} onPin={() => libTogglePin(n)} onMove={f => libMove(n, f)} onRename={t => libRename(n, t)} onIcon={i => libSetIcon(n, i)} onDelete={() => setLibConfirm(n)} />;
-            const cover = (n: ObsidianNoteSummary) => { const c = vsIsPdf(n) ? getCover(n.relativePath) : null; return c ? <img src={c} alt="" loading="lazy" /> : <span className="lb-cover-ph">{docIcon(n) || (vsIsPdf(n) ? 'PDF' : 'MD')}</span>; };
+            const cover = (n: ObsidianNoteSummary) => { const c = vsIsPdf(n) ? getCover(n.relativePath) : null; return c ? <img src={c} alt="" loading="lazy" /> : <span className="lb-cover-ph">{parseDocIcon(docIcon(n)) ? <DocBadge value={docIcon(n)} size={56} /> : (vsIsPdf(n) ? 'PDF' : 'MD')}</span>; };
             return (
               <div className="vs-page lb-page"
                 onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setLibDrag(true); } }}
@@ -2880,8 +2880,8 @@ export default function Home() {
                           <div key={n.id} className="lb-card" role="button" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
                             <span className="lb-cover">{cover(n)}</span>
                             <div className="lb-card-meta">
-                              <b dir="auto">{docIcon(n) ? docIcon(n) + ' ' : ''}{n.title.replace(/\.pdf$/i, '')}</b>
-                              <span>{isPinned(n) ? '📌 ' : ''}{n.folder || 'Root'}{n.wordCount ? ` · ${n.wordCount.toLocaleString()} words` : ''}</span>
+                              <b dir="auto" className="lb-card-name"><DocBadge value={docIcon(n)} size={20} />{n.title.replace(/\.pdf$/i, '')}</b>
+                              <span>{isPinned(n) && <Pin size={11} strokeWidth={2.2} className="lb-pin-inline" aria-label="Pinned" />}{n.folder || 'Root'}{n.wordCount ? ` · ${n.wordCount.toLocaleString()} words` : ''}</span>
                             </div>
                             <div className="lb-card-menu" onClick={e => e.stopPropagation()}>{docMenu(n)}</div>
                           </div>
@@ -2893,7 +2893,7 @@ export default function Home() {
                       {vaultLoading && !vaultNotes.length ? Array.from({ length: 5 }).map((_, k) => <div key={k} className="vs-tr vs-skel" role="row"><span /><span /><span /><span /></div>) :
                         rows.length ? rows.map(n => (
                           <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
-                            <span className="vs-name">{docIcon(n) ? <span className="lb-emoji" aria-hidden>{docIcon(n)}</span> : <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>{isPinned(n) && <span className="lb-pin" title="Pinned">📌</span>}
+                            <span className="vs-name">{parseDocIcon(docIcon(n)) ? <DocBadge value={docIcon(n)} size={28} /> : <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>{isPinned(n) && <span className="lb-pin" title="Pinned"><Pin size={13} strokeWidth={2} aria-label="Pinned" /></span>}
                               <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }}>Quiz</button></span>
                             <span className="vs-muted">{n.folder || '—'}</span>
                             <span className="vs-num vs-muted">{n.wordCount ? n.wordCount.toLocaleString() : '—'}</span>

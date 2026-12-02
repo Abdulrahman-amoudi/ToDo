@@ -565,3 +565,22 @@ html[data-theme] .vs-table .vs-tr{grid-template-columns:minmax(0,1fr) 160px 80px
 .qz-figure img{display:block;width:100%;height:auto}
 .qz-figure figcaption{font:500 12px var(--vs-sans);color:var(--vs-muted)}
 .qz-figure-wait{height:200px;border-radius:10px;background:var(--vs-hover)}
+/* Document icons: line glyph on a soft tinted square */
+.lb-badge{flex:none;display:inline-grid;place-items:center;border-radius:8px;color:var(--c);background:color-mix(in oklab,var(--c) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--c) 22%,transparent)}
+.vs-name .lb-badge{margin-inline-end:2px}
+.lb-cover-ph .lb-badge{border-radius:14px}
+.lb-card-name{display:flex;gap:8px;align-items:center}
+.lb-card-name .lb-badge{border-radius:6px}
+.lb-pin{display:inline-flex;color:var(--vs-muted);margin-inline-start:6px}
+.lb-pin-inline{display:inline;vertical-align:-1px;margin-inline-end:4px;color:var(--vs-muted)}
+.lb-tints{display:flex;gap:8px;padding:6px 8px 4px}
+.lb-tints button{width:20px;height:20px;border-radius:50%;border:0;background:var(--c);cursor:pointer;padding:0}
+.lb-tints button.is-on{box-shadow:0 0 0 2px var(--theme-surface,var(--theme-bg)),0 0 0 4px var(--c)}
+html[data-theme] .lb-icons{grid-template-columns:repeat(8,1fr);gap:2px;padding:6px}
+html[data-theme] .lb-icons button{color:var(--c);height:32px;padding:0;font-size:0}
+html[data-theme] .lb-icons button:hover{background:color-mix(in oklab,var(--c) 12%,transparent)}
+html[data-theme] .lb-icons button.is-on{background:color-mix(in oklab,var(--c) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--c) 40%,transparent)}
+html[data-theme] .lb-menu:has(.lb-icons){min-width:300px}
+html[data-theme] .lb-menu .lb-tints button{display:block;flex:none;width:20px;min-width:0;height:20px;padding:0;margin:0;border-radius:50%;background:var(--c)}
+html[data-theme] .lb-menu .lb-tints button:hover{background:var(--c);filter:brightness(1.08)}
+html[data-theme] .lb-menu .lb-icons button{display:grid;place-items:center;width:auto}

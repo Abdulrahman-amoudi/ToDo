@@ -1,8 +1,8 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
+import { DOC_ICONS, DOC_COLORS, parseDocIcon, colorHex } from './DocIcon';
 import { MoreHorizontal, FolderInput, Trash2, Check, FolderPlus, Pencil, Smile, Pin, PinOff } from 'lucide-react';
 
-const ICONS = ['📘', '📗', '📕', '📙', '📓', '📝', '📄', '📑', '🧠', '💡', '⭐', '📌', '🔖', '🧪', '🧮', '💻', '🌐', '🔒', '📊', '📐', '🗂️', '🎯', '✅', '⚠️'];
 
 type Props = {
   title: string;
@@ -22,6 +22,7 @@ export default function LibraryRowMenu({ title, folder, folders, icon, pinned, o
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'main' | 'move' | 'rename' | 'icon'>('main');
   const [draft, setDraft] = useState('');
+  const [tint, setTint] = useState(parseDocIcon(icon)?.color || 'blue');
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,10 +72,22 @@ export default function LibraryRowMenu({ title, folder, folders, icon, pinned, o
           {view === 'icon' && (
             <>
               <div className="lb-menu-label">Icon for “{title}”</div>
-              <div className="lb-icons">
-                {ICONS.map(i => (
-                  <button key={i} type="button" className={i === icon ? 'is-on' : ''} aria-label={`Use ${i}`} onClick={() => { setOpen(false); onIcon(i); }}>{i}</button>
+              <div className="lb-tints" role="radiogroup" aria-label="Colour">
+                {DOC_COLORS.map(c => (
+                  <button key={c.key} type="button" role="radio" aria-checked={tint === c.key} aria-label={c.label} title={c.label}
+                    className={tint === c.key ? 'is-on' : ''} style={{ ['--c' as string]: c.hex }} onClick={() => setTint(c.key)} />
                 ))}
+              </div>
+              <div className="lb-icons" style={{ ['--c' as string]: colorHex(tint) }}>
+                {DOC_ICONS.map(({ key, label, Icon }) => {
+                  const on = parseDocIcon(icon)?.key === key && parseDocIcon(icon)?.color === tint;
+                  return (
+                    <button key={key} type="button" className={on ? 'is-on' : ''} aria-label={label} title={label}
+                      onClick={() => { setOpen(false); onIcon(`${key}:${tint}`); }}>
+                      <Icon size={17} strokeWidth={1.9} />
+                    </button>
+                  );
+                })}
               </div>
               {icon && <button role="menuitem" className="lb-icon-reset" onClick={() => { setOpen(false); onIcon(''); }}>Use the default icon</button>}
             </>
