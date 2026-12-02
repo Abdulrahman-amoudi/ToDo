@@ -33,7 +33,7 @@ import ListsOverview, { type ListActions } from '@/components/tasks/ListsOvervie
 import CommandPalette, { type Command } from '@/components/CommandPalette';
 import AppLogo from '@/components/AppLogo';
 import LibraryRowMenu from '@/components/study/LibraryRowMenu';
-import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags } from '@/lib/library/actions';
+import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags, isPdfDoc } from '@/lib/library/actions';
 import LibraryFolders from '@/components/study/LibraryFolders';
 import HighlightsView from '@/components/study/HighlightsView';
 import { rebuildHighlightIndex, setReaderPage } from '@/lib/library/highlights';
@@ -577,6 +577,7 @@ export default function Home() {
   const libFileRef = useRef<HTMLInputElement>(null);
   const [libView, setLibViewState] = useState<LibView>({ mode: 'list', sort: 'updated' });
   const [libCoverTick, setLibCoverTick] = useState(0);
+  const [quizBookOpen, setQuizBookOpen] = useState(false);
   const [libTab, setLibTab] = useState<'docs' | 'highlights'>('docs');
   const [hlBusy, setHlBusy] = useState(false);
   const setLibView = (v: Partial<LibView>) => setLibViewState(prev => { const next = { ...prev, ...v }; saveView(next); return next; });
@@ -743,6 +744,11 @@ export default function Home() {
     let effectiveTheme = meta.bgTheme || localStorage.getItem(prefKey('bgTheme')) || 'bg-[#F3EEE3]';
     // One-time switch to the 2026 Paper Notebook redesign (users can pick any old theme again in Settings)
     try {
+      // One-time move to the new default model; a choice made after this is kept.
+      if (!localStorage.getItem('vt_model_38_v1')) {
+        for (const k of ['vibe_todos_gemini_model', 'vibe_gemini_model']) if (localStorage.getItem(k) === 'gemini-3.6-flash') localStorage.setItem(k, 'gemini-3.8-flash');
+        localStorage.setItem('vt_model_38_v1', '1');
+      }
       if (!localStorage.getItem('vt_paper_redesign_v1')) {
         effectiveTheme = 'bg-[#F3EEE3]';
         localStorage.setItem('vt_paper_redesign_v1', '1');
@@ -1546,7 +1552,7 @@ export default function Home() {
 
   // Vault PDFs indexed
   const totalVaultPdfs = useMemo(() => {
-    return vaultNotes.filter(n => n.title.toLowerCase().endsWith('.pdf') || n.relativePath?.toLowerCase().endsWith('.pdf')).length;
+    return vaultNotes.filter(isPdfDoc).length;
   }, [vaultNotes]);
 
   // 90-Day (12-Week) Activity Heatmap
@@ -2190,11 +2196,11 @@ export default function Home() {
           <h3 className="text-sm font-semibold truncate">{selectedNote.title}</h3>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 w-full h-full min-h-0 divide-y lg:divide-y-0 lg:divide-x divide-[var(--theme-border)] overflow-hidden">
-          <div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
+          {quizBookOpen && (<div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
             <NoteViewer note={selectedNote} isDark={isDark} isLoading={isFetchingNote} hideTopHeader={true} apiKey={geminiApiKey} triggerMascot={triggerMascot} onUpdateNote={handleUpdateNote} mascotShape={mascotShape} mascotColor={mascotColor} />
-          </div>
-          <div className="lg:col-span-5 h-full flex flex-col overflow-hidden min-h-0">
-            <QuizSession note={selectedNote} apiKey={geminiApiKey} isDark={isDark} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
+          </div>)}
+          <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0`}>
+            <QuizSession note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
           </div>
         </div>
       </div>
@@ -2310,7 +2316,7 @@ export default function Home() {
     setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags } : x));
     try { await setDocumentIcon(n, icon, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags: before } : x)); setLibToast(`Couldn't change the icon: ${err?.message || 'try again'}`); }
   };
-  const vsIsPdf = (n: { tags?: string[]; relativePath?: string }) => !!(n.tags?.includes('pdf') || n.relativePath?.toLowerCase().endsWith('.pdf'));
+  const vsIsPdf = isPdfDoc;
   const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); handleSelectNote(n); };
   const vsCatName = (id?: string) => categories.find(c => c.id === id)?.name || '';
   const vsDocRow = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => (
@@ -2674,7 +2680,7 @@ export default function Home() {
                   </div>
                   <div className="st-field">
                     <div className="st-field-head"><span>{ar ? 'النموذج' : 'Model'}</span><em>{ar ? 'للأسئلة والإجابات' : 'Used for quizzes and answers'}</em></div>
-                    <select className="st-select" defaultValue={typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.6-flash') : 'gemini-3.6-flash'}
+                    <select className="st-select" defaultValue={typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.8-flash') : 'gemini-3.8-flash'}
                       onChange={(e) => { try { localStorage.setItem('vibe_todos_gemini_model', e.target.value); } catch {} }}>
                       {GEMINI_MODELS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
@@ -3020,7 +3026,7 @@ export default function Home() {
                     {/* Responsive Dual-Pane Container */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 w-full h-full min-h-0 divide-y lg:divide-y-0 lg:divide-x divide-[var(--theme-border)] overflow-hidden">
                       {/* Left Pane: Visual PDF Document Viewer (58% width on desktop) */}
-                      <div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
+                      {quizBookOpen && (<div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
                         <NoteViewer
                           note={selectedNote}
                           isDark={isDark}
@@ -3032,14 +3038,16 @@ export default function Home() {
                           mascotShape={heroShape}
                           mascotColor={heroColor}
                         />
-                      </div>
+                      </div>)}
 
                       {/* Right Pane: AI Interactive Quiz (42% width on desktop) */}
-                      <div className="lg:col-span-5 h-full flex flex-col overflow-hidden min-h-0 bg-[var(--theme-surface-subtle)]">
+                      <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0 bg-[var(--theme-surface-subtle)]`}>
                         <QuizSession
                           note={selectedNote}
                           apiKey={geminiApiKey}
                           isDark={isDark}
+                          bookOpen={quizBookOpen}
+                          onBookOpenChange={setQuizBookOpen}
                           onClose={() => setShowQuizSession(false)}
                           triggerMascot={triggerMascot}
                         />

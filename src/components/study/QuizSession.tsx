@@ -12,10 +12,13 @@ interface QuizSessionProps {
   apiKey: string;
   isDark?: boolean;
   onClose: () => void;
+  /** Practice keeps the book beside the quiz; a test hides it until the test is over. */
+  bookOpen?: boolean;
+  onBookOpenChange?: (open: boolean) => void;
   triggerMascot: (state: any, expression: any, important?: boolean) => void;
 }
 
-export default function QuizSession({ note, apiKey, isDark = true, onClose, triggerMascot }: QuizSessionProps) {
+export default function QuizSession({ note, apiKey, isDark = true, onClose, bookOpen = true, onBookOpenChange, triggerMascot }: QuizSessionProps) {
   const { locale, t, isRTL } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +36,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, trig
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [showPromptInput, setShowPromptInput] = useState<boolean>(false);
 
+  const testUnderway = !bookOpen && !isFinished && Object.keys(answers).length > 0;
   const fallbackContent = (note.bodyContent && note.bodyContent.trim()) || note.rawContent || (note.frontmatter?.pdf_notes ? JSON.stringify(note.frontmatter.pdf_notes) : '') || note.title || 'Study document content';
 
   useEffect(() => {
@@ -50,7 +54,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, trig
       triggerMascot('thinking', 'curieux', true);
 
       const effectiveKey = apiKey || (typeof window !== 'undefined' ? (localStorage.getItem('vibe_geminiApiKey') || localStorage.getItem('guest_geminiApiKey') || localStorage.getItem('vibe_todos_gemini_api_key')) : '') || '';
-      const selectedModel = (typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || localStorage.getItem('vibe_gemini_model')) : '') || 'gemini-3.6-flash';
+      const selectedModel = (typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || localStorage.getItem('vibe_gemini_model')) : '') || 'gemini-3.8-flash';
       
       const qCount = exhaustiveMode ? 20 : 8;
       const effectivePrompt = (promptOverride !== undefined ? promptOverride : customPrompt).trim();
@@ -221,6 +225,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, trig
         <div className="qz-row">
           <button onClick={() => generateQuiz(false)} className="vs-btn is-primary">New quiz</button>
           <button onClick={() => generateQuiz(true)} className="vs-btn">Whole document (20)</button>
+          {!bookOpen && onBookOpenChange && <button onClick={() => onBookOpenChange(true)} className="vs-btn">Check answers in the book</button>}
           <button onClick={onClose} className="vs-btn">Back to note</button>
         </div>
       </div>
@@ -243,6 +248,12 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, trig
           <button role="radio" aria-checked={!isExhaustiveQuiz} className={!isExhaustiveQuiz ? 'is-on is-plain' : ''} disabled={loading} onClick={() => isExhaustiveQuiz && generateQuiz(false)}>Quick</button>
           <button role="radio" aria-checked={isExhaustiveQuiz} className={isExhaustiveQuiz ? 'is-on is-plain' : ''} disabled={loading} onClick={() => !isExhaustiveQuiz && generateQuiz(true)}>Whole document</button>
         </div>
+        {onBookOpenChange && (
+          <div className="tk-seg" role="radiogroup" aria-label="Book">
+            <button role="radio" aria-checked={bookOpen} className={bookOpen ? 'is-on is-plain' : ''} disabled={testUnderway} title={testUnderway ? 'Finish the test to open the book' : 'Read the book while you answer'} onClick={() => onBookOpenChange(true)}>Practice</button>
+            <button role="radio" aria-checked={!bookOpen} className={!bookOpen ? 'is-on is-plain' : ''} title="The book stays closed until you finish" onClick={() => { if (bookOpen) { onBookOpenChange(false); generateQuiz(isExhaustiveQuiz, customPrompt || undefined); } }}>Test</button>
+          </div>
+        )}
         <button onClick={() => setShowPromptInput(v => !v)} className={`qz-link ${customPrompt ? 'is-on' : ''}`} aria-expanded={showPromptInput}>
           {customPrompt ? 'Focus: on' : 'Set a focus'}
         </button>

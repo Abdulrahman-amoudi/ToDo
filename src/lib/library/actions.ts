@@ -143,6 +143,9 @@ export function saveFolders(uid: string, folders: string[]) {
 // ---- rename & icon -------------------------------------------------------------------------
 /** A document's icon is kept as an "icon:<emoji>" tag, so it follows the document to every device. */
 export const docIcon = (n: { tags?: string[] }) => n.tags?.find(t => t.startsWith('icon:'))?.slice(5) || '';
+/** A stored PDF, including older uploads saved as "name.pdf.md" without a pdf tag. */
+export const isPdfDoc = (n: { tags?: string[]; relativePath?: string; title?: string }) => !!(n.tags?.includes('pdf') || /\.pdf(\.md)?$/i.test(n.relativePath || '') || /\.pdf$/i.test(n.title || ''));
+
 export const visibleTags = (n: { tags?: string[] }) => (n.tags || []).filter(t => !t.startsWith('icon:'));
 
 export async function renameDocument(note: ObsidianNoteSummary, title: string, userId: string): Promise<void> {

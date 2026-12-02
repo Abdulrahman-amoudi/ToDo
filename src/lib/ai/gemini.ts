@@ -129,12 +129,12 @@ export class GeminiClient {
     jsonMode: boolean = false,
     temperature: number = 0.3
   ): Promise<string> {
-    const primaryModel = model || 'gemini-3.6-flash';
+    const primaryModel = model || 'gemini-3.8-flash';
     
     // Ordered candidate cascade: prioritize requested model, followed by verified operational models
     const candidateModels = [
       primaryModel,
-      'gemini-3.6-flash',
+      'gemini-3.8-flash',
       'gemini-flash-lite-latest',
       'gemini-3.5-flash-lite',
       'gemini-3-flash-preview',
@@ -222,7 +222,7 @@ export class GeminiClient {
   static async generateQuiz(request: QuizGenerateRequest): Promise<QuizResponse> {
     const { 
       apiKey, 
-      model = 'gemini-3.6-flash', 
+      model = 'gemini-3.8-flash', 
       noteTitle, 
       noteContent, 
       config, 
@@ -329,7 +329,7 @@ ${QUIZ_SCHEMA}`;
    * Generates a Socratic hint without spoiling the answer.
    */
   static async generateHint(request: HintRequest): Promise<HintResponse> {
-    const { apiKey, model = 'gemini-3.6-flash', question, noteContext, language } = request;
+    const { apiKey, model = 'gemini-3.8-flash', question, noteContext, language } = request;
     const isArabic = language === 'ar' || /[\u0600-\u06FF]/.test(question);
 
     if (!apiKey || apiKey.trim() === '') {
@@ -356,7 +356,7 @@ ${QUIZ_SCHEMA}`;
    * Evaluates a free-text response against the source note context.
    */
   static async evaluateAnswer(request: EvaluateRequest): Promise<EvaluationResponse> {
-    const { apiKey, model = 'gemini-3.6-flash', question, userAnswer, expectedAnswer, noteContext, language } = request;
+    const { apiKey, model = 'gemini-3.8-flash', question, userAnswer, expectedAnswer, noteContext, language } = request;
     const isArabic = language === 'ar' || /[\u0600-\u06FF]/.test(question) || /[\u0600-\u06FF]/.test(userAnswer);
 
     if (!apiKey || apiKey.trim() === '') {
@@ -417,7 +417,7 @@ Note Context: ${(noteContext || '').slice(0, 3000)}`;
   }): Promise<{ answer: string; citations: string[]; grounded: boolean }> {
     const {
       apiKey,
-      model = 'gemini-3.6-flash',
+      model = 'gemini-3.8-flash',
       question,
       documentTitle = 'Study Document',
       documentContent = '',
@@ -542,7 +542,7 @@ Question: ${question}`;
   }> {
     const {
       apiKey,
-      model = 'gemini-3.6-flash',
+      model = 'gemini-3.8-flash',
       documentTitle = 'Study Document',
       documentContent = '',
       pageNumber,
@@ -616,7 +616,7 @@ ${targetText}`;
   /**
    * Tests API key validity with a lightweight ping.
    */
-  static async testConnection(apiKey: string, model: string = 'gemini-3.6-flash'): Promise<ConnectionTestResult> {
+  static async testConnection(apiKey: string, model: string = 'gemini-3.8-flash'): Promise<ConnectionTestResult> {
     if (!apiKey || apiKey.trim() === '') {
       return { valid: false, message: 'API key cannot be empty.' };
     }

@@ -14,7 +14,7 @@ import { createClient } from '@/lib/supabase/client';
 import { updateFrontmatterField } from '@/lib/obsidian/parser';
 import { recordMutation, markMutationSynced, markMutationFailed } from '@/lib/storage/offline-wal';
 import { getCachedPdfBlob, cachePdfBlob } from '@/lib/pdf/pdf-cache';
-import { highlightGeometry, commitTextNote } from '@/lib/pdf/highlight-geometry';
+import { highlightGeometry, commitTextNote, lineBands, snapToLine, type LineBox } from '@/lib/pdf/highlight-geometry';
 import { saveCoverFromCanvas } from '@/lib/library/prefs';
 import { indexDocument } from '@/lib/library/highlights';
 
@@ -268,6 +268,11 @@ export default function PdfNotebookViewer({
   
   // Annotation State
   const [annotations, setAnnotations] = useState<Record<number, any[]>>({});
+  // Printed lines of the current page (zoom 1), so text highlights sit exactly on their line.
+  const [pageLines, setPageLines] = useState<{ page: number; lines: LineBox[] } | null>(null);
+  const zoomForLinesRef = useRef(1);
+  zoomForLinesRef.current = zoomLevel;
+  const bands = React.useMemo(() => (pageLines && pageLines.page === pageNumber ? lineBands(pageLines.lines) : []), [pageLines, pageNumber]);
   // Keep the library's Highlights page up to date as highlights and notes change.
   useEffect(() => {
     const path = notePath || noteId || '';
@@ -1234,7 +1239,8 @@ export default function PdfNotebookViewer({
                 )}
                 {(annotations[pageNumber] || []).map(ann => {
                   if (ann.type === 'highlight') {
-                    const g = highlightGeometry(ann);
+                    const g = { ...highlightGeometry(ann) };
+                    if (g.kind === 'text' && bands.length) { const snap = snapToLine(g, bands); if (snap) { g.y = snap.y; g.h = snap.h; } }
                     const w = g.w * zoomLevel;
                     const h = g.h * zoomLevel;
                     const left = g.x * zoomLevel;
@@ -1336,6 +1342,7 @@ export default function PdfNotebookViewer({
                 textContent={pageTextContent}
                 scale={zoomLevel}
                 page={activePageProxy}
+                onTextExtracted={lines => { const z = zoomForLinesRef.current || 1; setPageLines({ page: pageNumber, lines: lines.map((l: any) => ({ left: l.left / z, top: l.top / z, width: l.width / z, height: l.height / z })) }); }}
               />
               <Page devicePixelRatio={Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2)} 
                 pageNumber={pageNumber} 

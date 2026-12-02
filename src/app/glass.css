@@ -62,7 +62,7 @@ html[data-theme][data-look="glass"] .vs-num{font-variant-numeric:tabular-nums}
 /* ---------- controls ---------- */
 html[data-theme][data-look="glass"] .vs-btn{border-radius:var(--fr-r-sm)!important;font-weight:600!important;transition:transform .12s ease,background .15s ease,box-shadow .15s ease}
 html[data-theme][data-look="glass"] .vs-btn:active{transform:scale(.97)}
-html[data-theme][data-look="glass"] .vs-btn.is-primary{background:var(--theme-primary)!important;color:#fff!important;box-shadow:0 8px 20px -8px color-mix(in oklab,var(--theme-primary) 70%,transparent)!important}
+html[data-theme][data-look="glass"] .vs-btn.is-primary{background:var(--theme-primary)!important;color:#fff!important;box-shadow:none!important}
 html[data-theme][data-look="glass"] .vs-seg{border-radius:999px!important;padding:3px!important}
 html[data-theme][data-look="glass"] .vs-seg button{border-radius:999px!important}
 html[data-theme][data-look="glass"] .vs-seg button.is-on{background:var(--theme-bg)!important;box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -73,7 +73,7 @@ html[data-theme][data-look="glass"] .pn-check:active{transform:scale(.88)}
 
 /* ---------- weekly bars ---------- */
 html[data-theme][data-look="glass"] .vs-bar{border-radius:6px 6px 3px 3px!important;background:color-mix(in oklab,var(--theme-primary) 18%,transparent)!important}
-html[data-theme][data-look="glass"] .vs-bar.is-today{background:linear-gradient(180deg,color-mix(in oklab,var(--theme-primary) 70%,#fff),var(--theme-primary))!important;box-shadow:0 6px 16px -6px var(--theme-primary)}
+html[data-theme][data-look="glass"] .vs-bar.is-today{background:var(--theme-primary)!important;box-shadow:none!important}
 
 /* ---------- page entrance: one orchestrated fade, respects reduced motion ---------- */
 @media (prefers-reduced-motion:no-preference){
@@ -105,7 +105,7 @@ html[data-theme][data-look="glass"] .vs-app{background:transparent!important}
 html[data-theme][data-look="glass"] .vs-side-brand{gap:10px!important;padding:2px 6px 16px!important;font-size:15px!important;font-weight:700!important;letter-spacing:-.01em}
 html[data-theme][data-look="glass"] .vs-side-logo{width:30px!important;height:30px!important;border-radius:9px!important;font:800 15px/1 var(--vs-sans)!important;color:#fff!important;
   background:linear-gradient(145deg,color-mix(in oklab,var(--theme-primary) 85%,#fff),color-mix(in oklab,var(--theme-primary) 60%,#000))!important;
-  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 6px 16px -6px var(--theme-primary)!important}
+  box-shadow:none!important}
 html[data-theme][data-look="glass"] .vs-side-label{padding:18px 10px 6px!important;font-size:11px!important;font-weight:600!important;color:var(--vs-muted)!important;opacity:.8}
 html[data-theme][data-look="glass"] .vs-side-item{padding:8px 10px!important}
 html[data-theme][data-look="glass"] .vs-side-foot{border-top:1px solid var(--vs-line)!important;padding-top:10px!important}
@@ -190,7 +190,7 @@ html[data-theme] .tk-add input.tk-in:not([type=checkbox]):not([type=radio]),html
 .ls{max-width:760px;display:flex;flex-direction:column;gap:16px;padding:8px 0 120px}
 .ls-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 html[data-theme] .ls-card{position:relative;padding:16px 16px 18px;border-radius:var(--fr-r);background:var(--fr-glass);-webkit-backdrop-filter:var(--fr-blur);backdrop-filter:var(--fr-blur);box-shadow:var(--fr-drop);transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .18s}
-html[data-theme] .ls-card:hover{transform:translateY(-2px);box-shadow:var(--fr-drop),0 16px 34px -18px color-mix(in oklab,var(--theme-primary) 55%,transparent)}
+html[data-theme] .ls-card:hover{border-color:color-mix(in oklab,var(--vs-text) 22%,transparent)}
 html[data-theme] .ls-hit{position:absolute;inset:0;border:0;background:none;border-radius:inherit;cursor:pointer;z-index:0}
 html[data-theme] .ls-hit:focus-visible{outline:2px solid var(--theme-primary);outline-offset:2px}
 html[data-theme] .ls-top{position:relative;display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;pointer-events:none}
@@ -532,3 +532,11 @@ html[data-theme] .rd-note-input:focus,html[data-theme] .rd-note-input:focus-visi
 /* Keep the "…" column in place whatever order the stylesheets load in */
 html[data-theme] .vs-table .vs-tr{grid-template-columns:minmax(0,1fr) 160px 80px 80px 34px}
 @media (max-width:640px){html[data-theme] .vs-table .vs-tr{grid-template-columns:minmax(0,1fr) 70px 34px}}
+/* Test mode: book hidden, quiz centred */
+.qz-closed-book > *{width:100%;max-width:760px;margin-inline:auto}
+.hl-books{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 8px;margin:2px 0 6px;scrollbar-width:thin}
+.hl-books button{flex:none;scroll-snap-align:start;display:flex;gap:6px;align-items:baseline;max-width:220px;border:1px solid var(--vs-line);background:transparent;border-radius:10px;padding:7px 12px;font:500 13.5px var(--vs-sans);color:var(--vs-text);cursor:pointer}
+.hl-books button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-books button small{color:var(--vs-muted);font-weight:500}
+.hl-books button.is-on{background:var(--vs-text);border-color:var(--vs-text);color:var(--theme-bg)}
+.hl-books button.is-on small{color:inherit;opacity:.7}

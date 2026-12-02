@@ -41,3 +41,17 @@ describe('commitTextNote', () => {
     assert.equal((commitTextNote([], { x: 0, y: 0, text: 'one\ntwo' }, 1)[0] as any).text, 'one\ntwo');
   });
 });
+
+import { lineBands, snapToLine } from '../../src/lib/pdf/highlight-geometry.ts';
+it('stacked line bands never overlap', () => {
+  const lines = [0, 14, 28].map(t => ({ left: 10, top: t, width: 200, height: 12 }));
+  const b = lineBands(lines);
+  for (let i = 1; i < b.length; i++) assert.ok(b[i].top >= b[i - 1].bottom - 1e-9);
+  assert.ok(b[1].bottom - b[1].top >= 12);
+});
+it('old highlight snaps onto its line', () => {
+  const bands = lineBands([{ left: 0, top: 100, width: 300, height: 12 }, { left: 0, top: 116, width: 300, height: 12 }]);
+  const s = snapToLine({ x: 20, y: 108, w: 80, h: 5 }, bands)!;
+  assert.equal(s.y, bands[0].top);
+  assert.equal(snapToLine({ x: 20, y: 400, w: 80, h: 5 }, bands), null);
+});

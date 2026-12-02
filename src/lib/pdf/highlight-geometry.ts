@@ -31,3 +31,43 @@ export function commitTextNote<T extends { id?: number; type?: string }>(pageAnn
   }
   return text.trim() ? [...pageAnns, { ...note, id: draft.id ?? now }] : pageAnns;
 }
+
+export type LineBox = { left: number; top: number; width: number; height: number };
+export type Band = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * The band a text highlight should fill on each printed line: a little past the letters
+ * (descenders, harakat), but never past the halfway point to the line above or below,
+ * so highlights on stacked lines meet without overlapping.
+ */
+export function lineBands(lines: LineBox[]): Band[] {
+  const sorted = [...lines].filter(l => l.height > 0 && l.width > 0).sort((a, b) => a.top - b.top);
+  const overlapsX = (a: LineBox, b: LineBox) => Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left) > 0;
+  return sorted.map((l, i) => {
+    let top = l.top - l.height * 0.04;
+    let bottom = l.top + l.height * 1.22;
+    for (let j = i - 1; j >= 0; j--) {
+      const p = sorted[j];
+      if (p.top < l.top && overlapsX(p, l)) { top = Math.max(top, (p.top + p.height + l.top) / 2); break; }
+    }
+    for (let j = i + 1; j < sorted.length; j++) {
+      const n = sorted[j];
+      if (n.top > l.top && overlapsX(n, l)) { bottom = Math.min(bottom, (l.top + l.height + n.top) / 2); break; }
+    }
+    if (bottom - top < l.height * 0.6) { top = l.top; bottom = l.top + l.height; }
+    return { left: l.left, right: l.left + l.width, top, bottom };
+  });
+}
+
+/** Puts a text highlight on the line it was made on, whatever version drew it. */
+export function snapToLine(g: { x: number; y: number; w: number; h: number }, bands: Band[]): { y: number; h: number } | null {
+  const cy = g.y + g.h / 2;
+  let best: Band | null = null, bestD = Infinity;
+  for (const b of bands) {
+    if (Math.min(g.x + g.w, b.right) - Math.max(g.x, b.left) <= 0) continue;
+    const d = cy < b.top ? b.top - cy : cy > b.bottom ? cy - b.bottom : 0;
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  if (!best || bestD > Math.max(g.h, best.bottom - best.top) * 0.6) return null;
+  return { y: best.top, h: best.bottom - best.top };
+}
