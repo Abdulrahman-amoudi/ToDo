@@ -15,6 +15,7 @@ interface QuizRouteRequestBody {
   config?: QuizConfig;
   useMock?: boolean;
   language?: string;
+  pdfUrl?: string;
   locale?: string;
   customPrompt?: string;
   pageNumber?: number;
@@ -136,7 +137,21 @@ export async function POST(req: NextRequest) {
 
     // Default: Quiz Generation
     const noteContent = (body.noteContent || '').trim();
-    if (!noteContent) {
+    // A PDF with no text layer (a scan): give Gemini the file itself. Only from this app's own storage.
+    let pdfBase64: string | undefined;
+    if (body.pdfUrl) {
+      try {
+        const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').host;
+        const u = new URL(body.pdfUrl);
+        if (u.protocol === 'https:' && u.host === allowed) {
+          const r = await fetch(u);
+          const buf = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+          if (buf && buf.byteLength <= 19 * 1024 * 1024) pdfBase64 = buf.toString('base64');
+          else if (buf) return NextResponse.json({ success: false, error: 'PDF_TOO_LARGE', message: 'This PDF is too big to read as images. Split it into smaller parts and try again.' }, { status: 413 });
+        }
+      } catch { /* fall through to the text check */ }
+    }
+    if (!noteContent && !pdfBase64) {
       return NextResponse.json(
         {
           success: false,
@@ -164,8 +179,9 @@ export async function POST(req: NextRequest) {
       nextPageNumber: body.nextPageNumber,
       nextPageContent: body.nextPageContent,
       useMock: body.useMock,
-      language
-    });
+      language,
+      pdfBase64
+    } as Parameters<typeof QuizService.generateQuiz>[0]);
 
     return NextResponse.json(
       {

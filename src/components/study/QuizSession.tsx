@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, ArrowLeft, CheckCircle2, XCircle, Sparkles, Brain, Lightbulb, ChevronRight, Award } from 'lucide-react';
 import type { ParsedObsidianNote } from '@/types/obsidian';
 import type { QuizResponse, QuizQuestion, EvaluationResponse } from '@/types/quiz';
 import { StudyMarkdownRenderer } from './StudyMarkdownRenderer';
 import { useLanguage } from '@/lib/i18n/useLanguage';
+import { ensurePdfText, hasRealText } from '@/lib/library/actions';
 
 interface QuizSessionProps {
   note: ParsedObsidianNote;
@@ -20,6 +21,7 @@ interface QuizSessionProps {
 
 export default function QuizSession({ note, apiKey, isDark = true, onClose, bookOpen = true, onBookOpenChange, triggerMascot }: QuizSessionProps) {
   const { locale, t, isRTL } = useLanguage();
+  const isAr = locale === 'ar';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quizData, setQuizData] = useState<QuizResponse | null>(null);
@@ -36,6 +38,19 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [showPromptInput, setShowPromptInput] = useState<boolean>(false);
 
+  const pdfUrl: string | undefined = (note.frontmatter as any)?.pdf_url;
+  const sourceRef = useRef<{ text: string; pdfUrl?: string } | null>(null);
+  const [loadingStep, setLoadingStep] = useState<'read' | 'write'>('write');
+  /** What the quiz is built from. A PDF without saved text is read from the file; a scan goes to the AI as the PDF itself. */
+  const getSource = async (): Promise<{ text: string; pdfUrl?: string }> => {
+    if (sourceRef.current) return sourceRef.current;
+    const body = (note.bodyContent || '').trim();
+    if (!pdfUrl || hasRealText(body)) return (sourceRef.current = { text: pdfUrl ? body : fallbackContent });
+    setLoadingStep('read');
+    let text = '';
+    try { text = await ensurePdfText(note.relativePath, pdfUrl); } catch (e) { console.warn('[quiz] could not read PDF text', e); }
+    return (sourceRef.current = text ? { text } : { text: '', pdfUrl });
+  };
   const testUnderway = !bookOpen && !isFinished && Object.keys(answers).length > 0;
   const fallbackContent = (note.bodyContent && note.bodyContent.trim()) || note.rawContent || (note.frontmatter?.pdf_notes ? JSON.stringify(note.frontmatter.pdf_notes) : '') || note.title || 'Study document content';
 
@@ -56,6 +71,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
       const effectiveKey = apiKey || (typeof window !== 'undefined' ? (localStorage.getItem('vibe_geminiApiKey') || localStorage.getItem('guest_geminiApiKey') || localStorage.getItem('vibe_todos_gemini_api_key')) : '') || '';
       const selectedModel = (typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || localStorage.getItem('vibe_gemini_model')) : '') || 'gemini-3.8-flash';
       
+      const source = await getSource();
+      setLoadingStep('write');
       const qCount = exhaustiveMode ? 20 : 8;
       const effectivePrompt = (promptOverride !== undefined ? promptOverride : customPrompt).trim();
 
@@ -67,7 +84,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
           apiKey: effectiveKey,
           model: selectedModel,
           noteTitle: exhaustiveMode ? `${note.title} (Full Document Exam)` : note.title,
-          noteContent: fallbackContent,
+          noteContent: source.text,
+          pdfUrl: source.pdfUrl,
           customPrompt: effectivePrompt || undefined,
           config: { 
             questionCount: qCount, 
@@ -80,7 +98,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
       });
       
       const data = await res.json();
-      if (!data.success) throw new Error(data.error || data.message || 'Failed to generate quiz');
+      if (!data.success) throw new Error(data.message || data.error || 'Failed to generate quiz');
       
       setQuizData(data.quiz);
       triggerMascot('orbit', 'heureux');
@@ -195,8 +213,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
     return (
       <div className="qz-state" role="status">
         <Loader2 size={22} className="animate-spin" />
-        <h2>Writing questions</h2>
-        <p>From {note.title}. This takes a few seconds.</p>
+        <h2>{loadingStep === 'read' ? (isAr ? 'جارٍ قراءة الملف' : 'Reading the PDF') : (isAr ? 'جارٍ كتابة الأسئلة' : 'Writing questions')}</h2>
+        <p>{loadingStep === 'read' ? (isAr ? 'هذا الملف لم تُحفظ نصوصه بعد. نقرؤه الآن مرة واحدة فقط.' : 'Its text was never saved, so it is being read once now.') : (isAr ? `من ${note.title}. يستغرق ذلك بضع ثوانٍ.` : `From ${note.title}. This takes a few seconds.`)}</p>
       </div>
     );
   }

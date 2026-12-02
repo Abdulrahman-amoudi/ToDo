@@ -74,10 +74,11 @@ const clean = (str: string) => (str || '')
   .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 
 /** Text of the first 50 pages, in reading order (Arabic included), for search, quizzes and Ask AI. */
-async function extractPdfText(file: File): Promise<string> {
+async function extractPdfText(file: File | ArrayBuffer): Promise<string> {
   const { pdfjs } = await import('react-pdf');
-  if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/' }).promise;
+  pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+  const bytes = file instanceof ArrayBuffer ? file : await file.arrayBuffer();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/' }).promise;
   const pages = Math.min(pdf.numPages, 50);
   let text = '';
   for (let i = 1; i <= pages; i++) {
@@ -169,4 +170,32 @@ export async function setDocumentTags(note: ObsidianNoteSummary, tags: string[],
   if (DEMO) { demoLibrary.patch(note.id, { tags }); return; }
   const { error } = await db().from('vault_notes').update({ tags }).eq('path', note.relativePath).eq('user_id', userId);
   if (error) throw new Error(error.message);
+}
+
+
+/** Counts real letters, so a body of whitespace or page markers doesn't pass as text. */
+export const hasRealText = (t: string, min = 40) => (t.match(/[\p{L}\p{N}]/gu) || []).length >= min;
+
+/**
+ * Text of a PDF whose text was never saved (failed extraction on an older upload). Reads it from
+ * the file and saves it into the document, so quizzes, search and Ask AI work from then on.
+ * Returns '' when the PDF has no text layer (a scan): the caller sends the PDF itself to the AI.
+ */
+export async function ensurePdfText(path: string, pdfUrl: string): Promise<string> {
+  const res = await fetch(pdfUrl);
+  if (!res.ok) throw new Error(`Could not open the PDF (${res.status})`);
+  const text = clean(await extractPdfText(await res.arrayBuffer()));
+  if (!hasRealText(text)) return '';
+  if (!DEMO) {
+    try {
+      const supa = db();
+      const { data: { user } } = await supa.auth.getUser();
+      if (user) {
+        const { data: row } = await supa.from('vault_notes').select('content').eq('path', path).eq('user_id', user.id).maybeSingle();
+        const fm = /^---[\s\S]*?\n---\n/.exec(row?.content || '')?.[0];
+        if (fm) await supa.from('vault_notes').update({ content: `${fm}\n${text}`, word_count: text.split(/\s+/).filter(Boolean).length }).eq('path', path).eq('user_id', user.id);
+      }
+    } catch { /* saving is a bonus: the quiz still gets the text */ }
+  }
+  return text;
 }

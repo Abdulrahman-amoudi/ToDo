@@ -23,9 +23,7 @@ import { quizSystem, QUIZ_SCHEMA, summarySystem, askSystem, hintSystem, gradeSys
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-interface GeminiContentPart {
-  text: string;
-}
+type GeminiContentPart = { text: string } | { inline_data: { mime_type: string; data: string } };
 
 interface GeminiContent {
   role?: string;
@@ -127,7 +125,8 @@ export class GeminiClient {
     prompt: string,
     systemInstruction?: string,
     jsonMode: boolean = false,
-    temperature: number = 0.3
+    temperature: number = 0.3,
+    attachments: GeminiContentPart[] = []
   ): Promise<string> {
     const primaryModel = model || 'gemini-3.8-flash';
     
@@ -146,7 +145,7 @@ export class GeminiClient {
       contents: [
         {
           role: 'user',
-          parts: [{ text: prompt }]
+          parts: [...attachments, { text: prompt }]
         }
       ],
       generationConfig: {
@@ -186,7 +185,7 @@ export class GeminiClient {
 
       if (res.ok) {
         const data = (await res.json()) as GeminiResponseBody;
-        const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const candidateText = (data?.candidates?.[0]?.content?.parts || []).map(part => ('text' in part ? part.text : '')).join('');
         if (candidateText) {
           return candidateText;
         }
@@ -232,8 +231,9 @@ export class GeminiClient {
       prevPageNumber,
       prevPageContent,
       nextPageNumber,
-      nextPageContent
-    } = request;
+      nextPageContent,
+      pdfBase64
+    } = request as typeof request & { pdfBase64?: string };
     const effectiveCustomPrompt = (customPrompt || config?.customPrompt || '').trim();
     const reqLang = language || config?.language;
     const isArabic = reqLang === 'ar' || /[\u0600-\u06FF]/.test(noteContent.slice(0, 600));
@@ -244,7 +244,7 @@ export class GeminiClient {
       throw err;
     }
 
-    if (!noteContent || noteContent.trim() === '') {
+    if ((!noteContent || noteContent.trim() === '') && !pdfBase64) {
       const err: CustomHttpError = new Error('NOTE_CONTENT_REQUIRED: Note content cannot be empty.');
       err.statusCode = 400;
       throw err;
@@ -269,11 +269,11 @@ export class GeminiClient {
 
     const userPrompt = `Document: "${noteTitle || 'Untitled'}"
 
-${compiledContent}
+${pdfBase64 && !compiledContent.trim() ? 'The document is the attached PDF. Read its pages (they may be scanned images) and write every question, option and explanation in the language the PDF is written in.' : compiledContent}
 
 ${QUIZ_SCHEMA}`;
 
-    const rawOutput = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true, 0.6);
+    const rawOutput = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true, 0.6, pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: pdfBase64 } }] : []);
     const parsed = extractJsonFromText<QuizResponse>(rawOutput);
 
     if (!parsed || !Array.isArray(parsed.questions)) {
