@@ -15,6 +15,7 @@ import { updateFrontmatterField } from '@/lib/obsidian/parser';
 import { recordMutation, markMutationSynced, markMutationFailed } from '@/lib/storage/offline-wal';
 import { getCachedPdfBlob, cachePdfBlob } from '@/lib/pdf/pdf-cache';
 import { highlightGeometry, commitTextNote } from '@/lib/pdf/highlight-geometry';
+import { saveCoverFromCanvas } from '@/lib/library/prefs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; // copied from node_modules by scripts/copy-pdfjs.mjs
 
@@ -1318,6 +1319,12 @@ export default function PdfNotebookViewer({
                 renderAnnotationLayer={true} 
                 scale={zoomLevel} 
                 onLoadSuccess={handlePageLoadSuccess}
+                onRenderSuccess={() => {
+                  // First page doubles as the document's cover in the library grid.
+                  if (pageNumber !== 1) return;
+                  const canvas = overlayRef.current?.parentElement?.querySelector('canvas.react-pdf__Page__canvas') as HTMLCanvasElement | null;
+                  if (canvas) saveCoverFromCanvas(notePath || noteId || '', canvas);
+                }}
                 className="rd-page"
               />
             </div>

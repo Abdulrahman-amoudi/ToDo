@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import { MoreHorizontal, FolderInput, Trash2, Check, FolderPlus, Pencil, Smile } from 'lucide-react';
+import { MoreHorizontal, FolderInput, Trash2, Check, FolderPlus, Pencil, Smile, Pin, PinOff } from 'lucide-react';
 
 const ICONS = ['📘', '📗', '📕', '📙', '📓', '📝', '📄', '📑', '🧠', '💡', '⭐', '📌', '🔖', '🧪', '🧮', '💻', '🌐', '🔒', '📊', '📐', '🗂️', '🎯', '✅', '⚠️'];
 
@@ -9,6 +9,8 @@ type Props = {
   folder: string;
   folders: string[];
   icon: string;
+  pinned?: boolean;
+  onPin?: () => void;
   onMove: (folder: string) => void;
   onRename: (title: string) => void;
   onIcon: (icon: string) => void;
@@ -16,7 +18,7 @@ type Props = {
 };
 
 /** The "…" menu on a library row: rename, icon, move to a folder, delete. */
-export default function LibraryRowMenu({ title, folder, folders, icon, onMove, onRename, onIcon, onDelete }: Props) {
+export default function LibraryRowMenu({ title, folder, folders, icon, pinned, onPin, onMove, onRename, onIcon, onDelete }: Props) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'main' | 'move' | 'rename' | 'icon'>('main');
   const [draft, setDraft] = useState('');
@@ -45,6 +47,7 @@ export default function LibraryRowMenu({ title, folder, folders, icon, onMove, o
         <div className="ls-menu lb-menu" role="menu">
           {view === 'main' && (
             <>
+              {onPin && <button role="menuitem" onClick={() => { setOpen(false); onPin(); }}>{pinned ? <><PinOff size={14} /> Unpin</> : <><Pin size={14} /> Pin to top</>}</button>}
               <button role="menuitem" onClick={() => go('rename', title)}><Pencil size={14} /> Rename</button>
               <button role="menuitem" onClick={() => go('icon')}><Smile size={14} /> Change icon</button>
               <button role="menuitem" onClick={() => go('move')}><FolderInput size={14} /> Move to folder</button>

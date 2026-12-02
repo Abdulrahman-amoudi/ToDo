@@ -160,3 +160,10 @@ export async function setDocumentIcon(note: ObsidianNoteSummary, icon: string, u
   if (error) throw new Error(error.message);
   return tags;
 }
+
+export const isPinned = (n: { tags?: string[] }) => !!n.tags?.includes('pinned');
+export async function setDocumentTags(note: ObsidianNoteSummary, tags: string[], userId: string): Promise<void> {
+  if (DEMO) { demoLibrary.patch(note.id, { tags }); return; }
+  const { error } = await db().from('vault_notes').update({ tags }).eq('path', note.relativePath).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+}
