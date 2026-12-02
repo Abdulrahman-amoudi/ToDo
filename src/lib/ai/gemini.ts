@@ -254,11 +254,13 @@ export class GeminiClient {
     const isFullDoc = config?.scope === 'full_document' || isExhaustive;
     const questionCount = isExhaustive 
       ? Math.max(15, config?.questionCount || 20)
-      : Math.max(1, config?.questionCount || 8);
+      : Math.min(50, Math.max(1, config?.questionCount || 8));
     const difficulty: QuizDifficulty = config?.difficulty || 'medium';
     const types: QuestionType[] = config?.types && config.types.length > 0 ? config.types : ['multiple_choice'];
 
-    const systemPrompt = quizSystem({ isArabic, difficulty, count: questionCount, types, custom: effectiveCustomPrompt, exhaustive: isExhaustive });
+    const cfg = config as typeof config & { figures?: boolean; pageFrom?: number; pageTo?: number };
+    const pages = cfg?.pageFrom && cfg?.pageTo ? { from: cfg.pageFrom, to: cfg.pageTo } : undefined;
+    const systemPrompt = quizSystem({ isArabic, difficulty, count: questionCount, types, custom: effectiveCustomPrompt, exhaustive: isExhaustive, figures: !!(cfg?.figures && pdfBase64), pages });
 
     let compiledContent = noteContent;
     if (prevPageContent || nextPageContent) {
@@ -314,7 +316,9 @@ ${QUIZ_SCHEMA}`;
         sourceCitation: q.sourceCitation || noteTitle || 'Source Note',
         difficulty: (q.difficulty as QuizDifficulty) || difficulty,
         imageCaption: q.imageCaption,
-        imageUrl: q.imageUrl
+        imageUrl: q.imageUrl,
+        page: Number.isFinite(Number(q.page)) && Number(q.page) > 0 ? Number(q.page) : undefined,
+        figurePage: Number.isFinite(Number(q.figurePage)) && Number(q.figurePage) > 0 ? Number(q.figurePage) : undefined
       };
     });
 

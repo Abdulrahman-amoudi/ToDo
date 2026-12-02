@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/client';
 import { DEMO, demoLibrary } from '@/lib/tasks/demo';
 import { processPageTextContent } from '@/lib/pdf/arabic-bidi';
+import { updateFrontmatterField } from '@/lib/obsidian/parser';
 import type { ObsidianNoteSummary } from '@/types/obsidian';
 
 // Same client the rest of the app signs in with (cookie session), so row-level security sees the user.
@@ -153,7 +154,12 @@ export async function renameDocument(note: ObsidianNoteSummary, title: string, u
   const t = clean(title).trim().slice(0, 160);
   if (!t) throw new Error('A name is needed');
   if (DEMO) { demoLibrary.patch(note.id, { title: t }); return; }
-  const { error } = await db().from('vault_notes').update({ title: t }).eq('path', note.relativePath).eq('user_id', userId);
+  // The name lives in two places: the row's title and the document's own front matter.
+  // Other screens read the front matter, so both must change together.
+  const supa = db();
+  const { data: row } = await supa.from('vault_notes').select('content').eq('path', note.relativePath).eq('user_id', userId).maybeSingle();
+  const content = row?.content && /^---\r?\n/.test(row.content) ? updateFrontmatterField(row.content, 'title', t) : row?.content;
+  const { error } = await supa.from('vault_notes').update(content ? { title: t, content } : { title: t }).eq('path', note.relativePath).eq('user_id', userId);
   if (error) throw new Error(error.message);
 }
 
@@ -198,4 +204,46 @@ export async function ensurePdfText(path: string, pdfUrl: string): Promise<strin
     } catch { /* saving is a bonus: the quiz still gets the text */ }
   }
   return text;
+}
+
+const pdfCache = new Map<string, Promise<any>>();
+/** Opens a PDF once per session and reuses it (page counts, page text, page pictures). */
+export function openPdf(url: string): Promise<any> {
+  if (!pdfCache.has(url)) {
+    pdfCache.set(url, (async () => {
+      const { pdfjs } = await import('react-pdf');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+      return pdfjs.getDocument({ url, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/' }).promise;
+    })().catch(e => { pdfCache.delete(url); throw e; }));
+  }
+  return pdfCache.get(url)!;
+}
+
+export async function pdfPageCount(url: string): Promise<number> {
+  return (await openPdf(url)).numPages;
+}
+
+/** Text of pages from..to, each marked "--- Page N ---" so questions can cite the page. */
+export async function extractPdfPages(url: string, from: number, to: number): Promise<string> {
+  const pdf = await openPdf(url);
+  const a = Math.max(1, Math.min(from, pdf.numPages)), b = Math.max(a, Math.min(to, pdf.numPages));
+  const parts: string[] = [];
+  for (let i = a; i <= b; i++) {
+    const page = await pdf.getPage(i);
+    const lines = processPageTextContent(await page.getTextContent(), page.getViewport({ scale: 1 }));
+    parts.push(`--- Page ${i} ---\n${lines.map(l => l.fullText).join('\n')}`);
+  }
+  return clean(parts.join('\n\n'));
+}
+
+/** One page drawn as a JPEG data URL, for questions about a picture on that page. */
+export async function renderPdfPage(url: string, pageNumber: number, width = 640): Promise<string> {
+  const pdf = await openPdf(url);
+  const page = await pdf.getPage(Math.max(1, Math.min(pageNumber, pdf.numPages)));
+  const base = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: width / base.width });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+  await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise;
+  return canvas.toDataURL('image/jpeg', 0.82);
 }

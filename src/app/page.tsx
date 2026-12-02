@@ -1019,7 +1019,7 @@ export default function Home() {
       ...selectedNote,
       ...parsed,
       id: selectedNote.id,
-      title: parsed.title || selectedNote.title,
+      title: selectedNote.title || parsed.title,
       folder: selectedNote.folder || parsed.folder,
       relativePath: selectedNote.relativePath || parsed.relativePath,
       rawContent: updatedContent,

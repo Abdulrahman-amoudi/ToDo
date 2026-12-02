@@ -11,7 +11,7 @@ export const langRule = (isArabic: boolean) => isArabic
 
 export const GROUNDING = `Use only the document text you are given. Do not add facts from outside it, even if you know them. If something the task needs is not in the text, leave it out rather than guess.`;
 
-export function quizSystem(o: { isArabic: boolean; difficulty: string; count: number; types: string[]; custom?: string; exhaustive?: boolean }) {
+export function quizSystem(o: { isArabic: boolean; difficulty: string; count: number; types: string[]; custom?: string; exhaustive?: boolean; figures?: boolean; pages?: { from: number; to: number } }) {
   const levels: Record<string, string> = {
     easy: 'mostly direct recall of definitions and key facts',
     medium: 'a mix: about a third recall, the rest understanding (why/how, cause and effect, comparing two ideas)',
@@ -25,7 +25,7 @@ What makes a good question here:
 - It can be answered from the text, but not by matching words: paraphrase the stem instead of copying a sentence.
 - Difficulty "${o.difficulty}": ${levels[o.difficulty] || levels.medium}.
 - Questions cover different parts of the text; no two test the same fact.
-${o.exhaustive ? '- Walk through the whole document from start to end so every section gets questions.\n' : ''}
+${o.exhaustive ? '- Walk through the whole document from start to end so every section gets questions.\n' : ''}${o.pages ? `- Use ONLY pages ${o.pages.from} to ${o.pages.to}. Ignore everything outside that range, and spread the questions across those pages.\n` : ''}${o.figures ? '- The PDF is attached so you can see its pictures. Make about a third of the questions about pictures, diagrams, charts, maps or tables in it (what they show, labels, reading values). For each of those set "figurePage" to the page number the picture is on, and write the question so it makes sense next to that page ("In the diagram…"). Only use pictures that carry study content, never logos or decorations.\n' : ''}
 Multiple-choice options:
 - Exactly 4 options, one clearly correct.
 - The 3 wrong options are believable to someone who half-read the text: use real terms, numbers and names from the same document, or common misconceptions.
@@ -56,7 +56,9 @@ export const QUIZ_SCHEMA = `Return JSON only, in this shape:
       "correctAnswerText": "model answer (short_answer only)",
       "explanation": "...",
       "sourceCitation": "...",
-      "difficulty": "easy" | "medium" | "hard"
+      "difficulty": "easy" | "medium" | "hard",
+      "page": <page the answer comes from, if pages are marked>,
+      "figurePage": <page of the picture the question is about, only for picture questions>
     }
   ]
 }`;

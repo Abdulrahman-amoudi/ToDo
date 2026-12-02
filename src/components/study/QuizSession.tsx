@@ -6,7 +6,7 @@ import type { ParsedObsidianNote } from '@/types/obsidian';
 import type { QuizResponse, QuizQuestion, EvaluationResponse } from '@/types/quiz';
 import { StudyMarkdownRenderer } from './StudyMarkdownRenderer';
 import { useLanguage } from '@/lib/i18n/useLanguage';
-import { ensurePdfText, hasRealText } from '@/lib/library/actions';
+import { ensurePdfText, hasRealText, pdfPageCount, extractPdfPages, renderPdfPage } from '@/lib/library/actions';
 
 interface QuizSessionProps {
   note: ParsedObsidianNote;
@@ -54,9 +54,18 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   const testUnderway = !bookOpen && !isFinished && Object.keys(answers).length > 0;
   const fallbackContent = (note.bodyContent && note.bodyContent.trim()) || note.rawContent || (note.frontmatter?.pdf_notes ? JSON.stringify(note.frontmatter.pdf_notes) : '') || note.title || 'Study document content';
 
+  // Quiz setup: chosen before anything is generated.
+  const [stage, setStage] = useState<'setup' | 'run'>('setup');
+  const [qCount, setQCount] = useState(10);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [pageFrom, setPageFrom] = useState(1);
+  const [pageTo, setPageTo] = useState(1);
+  const [figures, setFigures] = useState(false);
   useEffect(() => {
-    generateQuiz(false);
-  }, []);
+    if (!pdfUrl) { setLoading(false); return; }
+    pdfPageCount(pdfUrl).then(n => { setPageCount(n); setPageTo(n); }).catch(() => setPageCount(0)).finally(() => setLoading(false));
+  }, [pdfUrl]);
+  const wholeDoc = !pageCount || (pageFrom <= 1 && pageTo >= pageCount);
 
   const generateQuiz = async (exhaustiveMode = false, promptOverride?: string) => {
     try {
@@ -66,14 +75,20 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
       setAnswers({});
       setIsFinished(false);
       setIsExhaustiveQuiz(exhaustiveMode);
+      setStage('run');
       triggerMascot('thinking', 'curieux', true);
 
       const effectiveKey = apiKey || (typeof window !== 'undefined' ? (localStorage.getItem('vibe_geminiApiKey') || localStorage.getItem('guest_geminiApiKey') || localStorage.getItem('vibe_todos_gemini_api_key')) : '') || '';
       const selectedModel = (typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || localStorage.getItem('vibe_gemini_model')) : '') || 'gemini-3.8-flash';
       
-      const source = await getSource();
+      let source = await getSource();
+      if (pdfUrl && !wholeDoc) {
+        setLoadingStep('read');
+        const ranged = await extractPdfPages(pdfUrl, pageFrom, pageTo).catch(() => '');
+        source = hasRealText(ranged) ? { text: ranged } : { text: '', pdfUrl };
+      }
+      if (pdfUrl && figures) source = { ...source, pdfUrl };
       setLoadingStep('write');
-      const qCount = exhaustiveMode ? 20 : 8;
       const effectivePrompt = (promptOverride !== undefined ? promptOverride : customPrompt).trim();
 
       const res = await fetch('/api/study/quiz', {
@@ -83,14 +98,17 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
           action: 'generate',
           apiKey: effectiveKey,
           model: selectedModel,
-          noteTitle: exhaustiveMode ? `${note.title} (Full Document Exam)` : note.title,
+          noteTitle: pdfUrl && !wholeDoc ? `${note.title} (pages ${pageFrom}–${pageTo})` : note.title,
           noteContent: source.text,
           pdfUrl: source.pdfUrl,
           customPrompt: effectivePrompt || undefined,
           config: { 
-            questionCount: qCount, 
+            questionCount: qCount,
             scope: 'full_document',
             exhaustive: exhaustiveMode,
+            figures: !!(pdfUrl && figures),
+            pageFrom: pdfUrl && !wholeDoc ? pageFrom : undefined,
+            pageTo: pdfUrl && !wholeDoc ? pageTo : undefined,
             customPrompt: effectivePrompt || undefined
           },
           language: locale
@@ -209,6 +227,69 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   const score = Object.values(answers).filter(a => a.isCorrect).length;
   const total = quizData?.questions.length || 0;
 
+  if (stage === 'setup' && !error && !(loading && pageCount !== null)) {
+    const chips = [5, 10, 15, 20, 30];
+    const clampPage = (v: number) => Math.max(1, Math.min(pageCount || 1, Math.round(v) || 1));
+    return (
+      <form className="qz-setup" dir={isAr ? 'rtl' : 'ltr'} onSubmit={e => { e.preventDefault(); generateQuiz(false); }}>
+        <h2>{isAr ? 'جهّز الاختبار' : 'Set up your quiz'}</h2>
+        <p className="qz-setup-doc" dir="auto">{note.title.replace(/\.pdf$/i, '')}</p>
+
+        {onBookOpenChange && (
+          <fieldset>
+            <legend>{isAr ? 'النوع' : 'Mode'}</legend>
+            <div className="tk-seg" role="radiogroup">
+              <button type="button" role="radio" aria-checked={!bookOpen} className={!bookOpen ? 'is-on is-plain' : ''} onClick={() => onBookOpenChange(false)}>{isAr ? 'اختبار (الكتاب مسكّر)' : 'Test (book closed)'}</button>
+              <button type="button" role="radio" aria-checked={bookOpen} className={bookOpen ? 'is-on is-plain' : ''} onClick={() => onBookOpenChange(true)}>{isAr ? 'تدريب (الكتاب مفتوح)' : 'Practice (book open)'}</button>
+            </div>
+          </fieldset>
+        )}
+
+        <fieldset>
+          <legend>{isAr ? 'عدد الأسئلة' : 'Number of questions'}</legend>
+          <div className="qz-chips">
+            {chips.map(n => <button type="button" key={n} aria-pressed={qCount === n} className={qCount === n ? 'is-on' : ''} onClick={() => setQCount(n)}>{n}</button>)}
+            <label className="qz-num"><span className="sr-only">{isAr ? 'عدد آخر' : 'Other number'}</span>
+              <input type="number" min={1} max={50} value={qCount} onChange={e => setQCount(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} /></label>
+          </div>
+        </fieldset>
+
+        {pdfUrl && (
+          <fieldset>
+            <legend>{isAr ? 'الصفحات' : 'Pages'}</legend>
+            {pageCount ? (
+              <div className="qz-range">
+                <label>{isAr ? 'من' : 'From'} <input type="number" min={1} max={pageCount} value={pageFrom} onChange={e => { const v = clampPage(Number(e.target.value)); setPageFrom(v); if (v > pageTo) setPageTo(v); }} /></label>
+                <label>{isAr ? 'إلى' : 'To'} <input type="number" min={1} max={pageCount} value={pageTo} onChange={e => { const v = clampPage(Number(e.target.value)); setPageTo(v); if (v < pageFrom) setPageFrom(v); }} /></label>
+                <span className="qz-note">{isAr ? `من أصل ${pageCount} ${pageCount === 1 ? "صفحة" : "صفحات"}` : `of ${pageCount} ${pageCount === 1 ? "page" : "pages"}`}</span>
+                {!wholeDoc && <button type="button" className="qz-link" onClick={() => { setPageFrom(1); setPageTo(pageCount); }}>{isAr ? 'كل الملف' : 'Whole document'}</button>}
+              </div>
+            ) : pageCount === null ? <p className="qz-note">{isAr ? 'جارٍ عدّ الصفحات…' : 'Counting pages…'}</p> : <p className="qz-note">{isAr ? 'ما قدرنا نقرأ عدد الصفحات؛ رح يكون الاختبار على كل الملف.' : "Couldn't read the page count, so the quiz covers the whole document."}</p>}
+          </fieldset>
+        )}
+
+        {pdfUrl && (
+          <label className="qz-toggle">
+            <input type="checkbox" checked={figures} onChange={e => setFigures(e.target.checked)} />
+            <span><b>{isAr ? 'أسئلة على الصور والرسومات' : 'Questions about pictures'}</b>
+              <small>{isAr ? 'أسئلة على الرسومات والجداول والخرائط، والصفحة تظهر جنب السؤال.' : 'Diagrams, tables and maps from the PDF; the page shows next to the question.'}</small></span>
+          </label>
+        )}
+
+        <fieldset>
+          <legend>{isAr ? 'طلب خاص (اختياري)' : 'Instructions (optional)'}</legend>
+          <textarea dir="auto" rows={2} value={customPrompt} onChange={e => setCustomPrompt(e.target.value)}
+            placeholder={isAr ? 'مثلاً: ركّز على التواريخ، أو خلّي الأسئلة أصعب' : 'e.g. focus on the dates, or make it harder'} />
+        </fieldset>
+
+        <div className="qz-row">
+          <button type="submit" className="vs-btn is-primary" disabled={!!pdfUrl && pageCount === null}>{isAr ? 'ابدأ' : 'Start quiz'}</button>
+          <button type="button" className="vs-btn" onClick={onClose}>{isAr ? 'رجوع' : 'Back'}</button>
+        </div>
+      </form>
+    );
+  }
+
   if (loading) {
     return (
       <div className="qz-state" role="status">
@@ -241,8 +322,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
         <h2>{pct >= 80 ? 'Strong result' : pct >= 50 ? 'Getting there' : 'Worth another pass'}</h2>
         <p>You got {score} of {total} right.</p>
         <div className="qz-row">
-          <button onClick={() => generateQuiz(false)} className="vs-btn is-primary">New quiz</button>
-          <button onClick={() => generateQuiz(true)} className="vs-btn">Whole document (20)</button>
+          <button onClick={() => generateQuiz(false)} className="vs-btn is-primary">{isAr ? 'نفس الإعدادات، أسئلة جديدة' : 'Same settings, new questions'}</button>
+          <button onClick={() => { setIsFinished(false); setStage('setup'); }} className="vs-btn">{isAr ? 'غيّر الإعدادات' : 'Change settings'}</button>
           {!bookOpen && onBookOpenChange && <button onClick={() => onBookOpenChange(true)} className="vs-btn">Check answers in the book</button>}
           <button onClick={onClose} className="vs-btn">Back to note</button>
         </div>
@@ -262,33 +343,15 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
         <span className="qz-count">{currentIdx + 1}/{total}</span>
       </div>
       <div className="qz-tools">
-        <div className="tk-seg" role="radiogroup" aria-label="Quiz length">
-          <button role="radio" aria-checked={!isExhaustiveQuiz} className={!isExhaustiveQuiz ? 'is-on is-plain' : ''} disabled={loading} onClick={() => isExhaustiveQuiz && generateQuiz(false)}>Quick</button>
-          <button role="radio" aria-checked={isExhaustiveQuiz} className={isExhaustiveQuiz ? 'is-on is-plain' : ''} disabled={loading} onClick={() => !isExhaustiveQuiz && generateQuiz(true)}>Whole document</button>
-        </div>
-        {onBookOpenChange && (
-          <div className="tk-seg" role="radiogroup" aria-label="Book">
-            <button role="radio" aria-checked={bookOpen} className={bookOpen ? 'is-on is-plain' : ''} disabled={testUnderway} title={testUnderway ? 'Finish the test to open the book' : 'Read the book while you answer'} onClick={() => onBookOpenChange(true)}>Practice</button>
-            <button role="radio" aria-checked={!bookOpen} className={!bookOpen ? 'is-on is-plain' : ''} title="The book stays closed until you finish" onClick={() => { if (bookOpen) { onBookOpenChange(false); generateQuiz(isExhaustiveQuiz, customPrompt || undefined); } }}>Test</button>
-          </div>
-        )}
-        <button onClick={() => setShowPromptInput(v => !v)} className={`qz-link ${customPrompt ? 'is-on' : ''}`} aria-expanded={showPromptInput}>
-          {customPrompt ? 'Focus: on' : 'Set a focus'}
-        </button>
+        <span className="qz-summary">{qCount} {isAr ? 'سؤال' : 'questions'} · {wholeDoc ? (isAr ? 'كل الملف' : 'whole document') : (isAr ? `صفحات ${pageFrom}–${pageTo}` : `pages ${pageFrom}–${pageTo}`)}{figures ? (isAr ? ' · مع الصور' : ' · with pictures') : ''} · {bookOpen ? (isAr ? 'تدريب' : 'Practice') : (isAr ? 'اختبار' : 'Test')}</span>
+        <button onClick={() => setStage('setup')} disabled={testUnderway} title={testUnderway ? (isAr ? 'أنهِ الاختبار أولاً' : 'Finish the test first') : undefined} className="qz-link">{isAr ? 'الإعدادات' : 'Settings'}</button>
       </div>
-
-      {showPromptInput && (
-        <form className="qz-focus" onSubmit={e => { e.preventDefault(); generateQuiz(isExhaustiveQuiz, customPrompt); }}>
-          <input dir="auto" className="tk-in" value={customPrompt} onChange={e => setCustomPrompt(e.target.value)}
-            placeholder={locale === 'ar' ? 'مثال: ركّز على القواعد والحالات الصعبة' : 'e.g. only chapter 3, or harder questions'} />
-          <button type="submit" disabled={loading} className="vs-btn is-primary">Remake quiz</button>
-        </form>
-      )}
 
       <div className="qz-body">
         {currentQ && (
           <div key={currentQ.id} className="qz-q">
             <p className="qz-meta">{currentQ.type === 'multiple_choice' ? 'Pick one' : currentQ.type === 'true_false' ? 'True or false' : 'Write your answer'} · {currentQ.difficulty}</p>
+            {pdfUrl && currentQ.figurePage && <QuizFigure url={pdfUrl} page={currentQ.figurePage} isAr={isAr} />}
             <div dir="auto" className="qz-question"><StudyMarkdownRenderer content={currentQ.question} /></div>
 
             {currentQ.type === 'multiple_choice' || currentQ.type === 'true_false' ? (
@@ -323,7 +386,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
                 {isGettingHint ? <Loader2 size={14} className="animate-spin" /> : <Lightbulb size={14} />} {t('needHint')}
               </button>
             )}
-            {hint && !currentAnswer && <div className="qz-hint"><Lightbulb size={14} /><p>{hint}</p></div>}
+            {hint && !currentAnswer && <div className="qz-note"><Lightbulb size={14} /><p>{hint}</p></div>}
 
             {currentAnswer && (
               <div className="qz-result" data-s={currentAnswer.isCorrect ? 'ok' : 'bad'}>
@@ -341,5 +404,18 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
         )}
       </div>
     </div>
+  );
+}
+
+/** The PDF page a picture question is about, drawn small; click to see it full size. */
+function QuizFigure({ url, page, isAr }: { url: string; page: number; isAr: boolean }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => { let on = true; setSrc(null); renderPdfPage(url, page, 900).then(d => { if (on) setSrc(d); }).catch(() => {}); return () => { on = false; }; }, [url, page]);
+  return (
+    <figure className={`qz-figure ${big ? 'is-big' : ''}`}>
+      {src ? <button type="button" onClick={() => setBig(v => !v)} aria-label={big ? 'Shrink' : 'Enlarge'}><img src={src} alt={isAr ? `صفحة ${page}` : `Page ${page}`} /></button> : <div className="qz-figure-wait" />}
+      <figcaption>{isAr ? `صفحة ${page}` : `Page ${page}`}</figcaption>
+    </figure>
   );
 }
