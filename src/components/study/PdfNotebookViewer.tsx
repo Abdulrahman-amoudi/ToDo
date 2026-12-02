@@ -16,6 +16,7 @@ import { recordMutation, markMutationSynced, markMutationFailed } from '@/lib/st
 import { getCachedPdfBlob, cachePdfBlob } from '@/lib/pdf/pdf-cache';
 import { highlightGeometry, commitTextNote } from '@/lib/pdf/highlight-geometry';
 import { saveCoverFromCanvas } from '@/lib/library/prefs';
+import { indexDocument } from '@/lib/library/highlights';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; // copied from node_modules by scripts/copy-pdfjs.mjs
 
@@ -267,6 +268,15 @@ export default function PdfNotebookViewer({
   
   // Annotation State
   const [annotations, setAnnotations] = useState<Record<number, any[]>>({});
+  // Keep the library's Highlights page up to date as highlights and notes change.
+  useEffect(() => {
+    const path = notePath || noteId || '';
+    if (!path) return;
+    // Before saved annotations load the state is {}: don't let that wipe the index. An empty set only counts once the user edited.
+    if (Object.keys(annotations).length === 0 && !isDirtyRef.current) return;
+    const t = setTimeout(() => indexDocument(path, noteTitle || path, path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : 'Root', annotations), 600);
+    return () => clearTimeout(t);
+  }, [annotations, notePath, noteId, noteTitle]);
   const overlayRef = React.useRef<HTMLDivElement>(null);
   const notesRef = useRef(notes);
   const annotationsRef = useRef(annotations);
@@ -753,6 +763,20 @@ export default function PdfNotebookViewer({
           if (selection && selection.rangeCount > 0 && selection.toString().trim().length > 0) {
             const range = selection.getRangeAt(0);
             if (!overlayRef.current) return;
+            // Snap to whole words, like other readers: a drag that stops mid-word takes the whole word.
+            try {
+              const isWordChar = (c: string) => !!c && !/\s/.test(c);
+              if (range.startContainer.nodeType === Node.TEXT_NODE) {
+                const t = range.startContainer.textContent || ''; let i = range.startOffset;
+                while (i > 0 && isWordChar(t[i - 1]) && isWordChar(t[i] ?? '')) i--;
+                range.setStart(range.startContainer, i);
+              }
+              if (range.endContainer.nodeType === Node.TEXT_NODE) {
+                const t = range.endContainer.textContent || ''; let i = range.endOffset;
+                while (i < t.length && isWordChar(t[i]) && isWordChar(t[i - 1] ?? '')) i++;
+                range.setEnd(range.endContainer, i);
+              }
+            } catch { /* keep the raw selection */ }
             const containerRect = overlayRef.current.getBoundingClientRect();
 
             // 1. Collect only valid trimmed text sub-ranges inside actual textLayer spans

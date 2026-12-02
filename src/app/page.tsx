@@ -35,6 +35,8 @@ import AppLogo from '@/components/AppLogo';
 import LibraryRowMenu from '@/components/study/LibraryRowMenu';
 import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags } from '@/lib/library/actions';
 import LibraryFolders from '@/components/study/LibraryFolders';
+import HighlightsView from '@/components/study/HighlightsView';
+import { rebuildHighlightIndex, setReaderPage } from '@/lib/library/highlights';
 import { recordOpen, recentOpens, getCover, loadView, saveView, type LibView } from '@/lib/library/prefs';
 import { pickAndSyncObsidianVault, syncNotesFromFileList } from '@/lib/obsidian/vault-sync';
 import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
@@ -575,6 +577,8 @@ export default function Home() {
   const libFileRef = useRef<HTMLInputElement>(null);
   const [libView, setLibViewState] = useState<LibView>({ mode: 'list', sort: 'updated' });
   const [libCoverTick, setLibCoverTick] = useState(0);
+  const [libTab, setLibTab] = useState<'docs' | 'highlights'>('docs');
+  const [hlBusy, setHlBusy] = useState(false);
   const setLibView = (v: Partial<LibView>) => setLibViewState(prev => { const next = { ...prev, ...v }; saveView(next); return next; });
   const libDirRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!libToast) return; const t = setTimeout(() => setLibToast(''), 3200); return () => clearTimeout(t); }, [libToast]);
@@ -2801,7 +2805,7 @@ export default function Home() {
               opened: (a, b) => openedAt(b) - openedAt(a),
             };
             rows.sort((a, b) => (Number(isPinned(b)) - Number(isPinned(a))) || cmp[libView.sort](a, b));
-            const recents = libFolder === 'all' && !q ? opened.map(r => visible.find(n => n.relativePath === r.path)).filter(Boolean).slice(0, 6) as ObsidianNoteSummary[] : [];
+            const recents = libTab === 'docs' && libFolder === 'all' && !q ? opened.map(r => visible.find(n => n.relativePath === r.path)).filter(Boolean).slice(0, 6) as ObsidianNoteSummary[] : [];
             void libCoverTick;
             const docMenu = (n: ObsidianNoteSummary) => <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} icon={docIcon(n)} pinned={isPinned(n)} onPin={() => libTogglePin(n)} onMove={f => libMove(n, f)} onRename={t => libRename(n, t)} onIcon={i => libSetIcon(n, i)} onDelete={() => setLibConfirm(n)} />;
             const cover = (n: ObsidianNoteSummary) => { const c = vsIsPdf(n) ? getCover(n.relativePath) : null; return c ? <img src={c} alt="" loading="lazy" /> : <span className="lb-cover-ph">{docIcon(n) || (vsIsPdf(n) ? 'PDF' : 'MD')}</span>; };
@@ -2812,7 +2816,12 @@ export default function Home() {
                 onDrop={e => { e.preventDefault(); setLibDrag(false); libUpload(Array.from(e.dataTransfer.files)); }}>
                 {libDrag && <div className="lb-drop" aria-hidden><div>Drop PDFs to upload to <b>{libFolder === 'all' ? 'Documents' : libFolder}</b></div></div>}
                 <header className="vs-head">
-                  <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p></div>
+                  <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p>
+                    <div className="lb-tabs" role="tablist" aria-label="Library view">
+                      <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>Documents</button>
+                      <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>Highlights &amp; notes</button>
+                    </div>
+                  </div>
                   <div className="lb-head-actions">
                     <button className="vs-btn" onClick={() => libSync()} disabled={!!libBusy} title="Bring in the Markdown notes from an Obsidian vault folder on this device">Sync vault folder</button>
                     <button className="vs-btn is-primary" onClick={() => libFileRef.current?.click()} disabled={!!libBusy}><Plus size={14} /> Upload PDF{libFolder !== 'all' ? <span className="lb-upload-to"> to {libFolder}</span> : ''}</button>
@@ -2823,7 +2832,8 @@ export default function Home() {
                 {false ? null : (
                   <>
                     <div className="vs-toolbar">
-                      <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder="Search by name, folder or tag" aria-label="Search library" /></div>
+                      <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder={libTab === 'docs' ? "Search by name, folder or tag" : "Search highlights and notes"} aria-label="Search library" /></div>
+                      {libTab === 'docs' && <>
                       <div className="vs-seg" role="tablist">
                         {(['all', 'pdf', 'note'] as const).map(f => <button key={f} role="tab" aria-selected={libFilter === f} className={libFilter === f ? 'is-on' : ''} onClick={() => setLibFilter(f)}>{f === 'all' ? 'All' : f === 'pdf' ? 'PDFs' : 'Notes'}</button>)}
                       </div>
@@ -2836,6 +2846,7 @@ export default function Home() {
                         <button role="tab" aria-selected={libView.mode === 'list'} className={libView.mode === 'list' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'list' })}>List</button>
                         <button role="tab" aria-selected={libView.mode === 'grid'} className={libView.mode === 'grid' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'grid' })}>Grid</button>
                       </div>
+                      </>}
                     </div>
                     {recents.length > 0 && (
                       <section className="lb-recents" aria-label="Recently opened">
@@ -2852,7 +2863,11 @@ export default function Home() {
                     <LibraryFolders total={visible.length} active={libFolder} onSelect={setLibFolder}
                       folders={folders.map(f => ({ name: f, count: visible.filter(n => (n.folder || 'Root') === f).length }))}
                       onCreate={libCreateFolder} onRename={libRenameFolder} onRemove={libRemoveFolder} />
-                    {libView.mode === 'grid' && rows.length > 0 ? (
+                    {libTab === 'highlights' ? (
+                      <HighlightsView folder={libFolder} query={libQuery} busy={hlBusy}
+                        onRebuild={session?.user?.id ? async () => { setHlBusy(true); try { await rebuildHighlightIndex(session.user.id, vaultNotes); } finally { setHlBusy(false); } } : undefined}
+                        onOpen={item => { const n = vaultNotes.find(x => x.relativePath === item.path); if (!n) { setLibToast('That document is no longer in your library'); return; } setReaderPage([n.id, n.relativePath], item.page); vsOpen(n, 'library'); }} />
+                    ) : libView.mode === 'grid' && rows.length > 0 ? (
                       <div className="lb-grid">
                         {rows.map(n => (
                           <div key={n.id} className="lb-card" role="button" tabIndex={0} onClick={() => vsOpen(n, 'library')} onKeyDown={e => { if (e.key === 'Enter') vsOpen(n, 'library'); }}>

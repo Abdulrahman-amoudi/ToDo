@@ -506,3 +506,26 @@ html[data-theme] .rd-note-input:focus,html[data-theme] .rd-note-input:focus-visi
 .lb-card-menu .lb-menu-btn{background:var(--theme-bg);opacity:0;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .lb-card:hover .lb-menu-btn,.lb-card-menu .lb-menu-btn[aria-expanded="true"],.lb-card-menu .lb-menu-btn:focus-visible{opacity:1}
 @media (hover:none){.lb-card-menu .lb-menu-btn{opacity:1}}
+
+/* Library tabs + Highlights page */
+.lb-tabs{display:flex;gap:18px;margin-top:14px;border-bottom:1px solid var(--vs-line)}
+.lb-tabs button{border:0;background:none;padding:6px 0 8px;font:500 14px var(--vs-sans);color:var(--vs-muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.lb-tabs button.is-on{color:var(--vs-text);border-bottom-color:var(--vs-text)}
+.vs-head{align-items:flex-start}
+.hl-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 6px}
+.hl-colors{display:flex;gap:6px;align-items:center}
+.hl-swatch{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.15);cursor:pointer}
+.hl-swatch.is-on{outline:2px solid var(--vs-text);outline-offset:2px}
+.hl-color-all{border:1px solid var(--vs-line);background:transparent;border-radius:999px;padding:3px 10px;font:500 12.5px var(--vs-sans);color:var(--vs-muted);cursor:pointer}
+.hl-color-all.is-on{color:var(--vs-text);border-color:var(--vs-text)}
+.hl-rebuild{margin-inline-start:auto}
+.hl-doc{margin-top:18px}
+.hl-doc h3{font:600 15px var(--vs-sans);margin:0 0 6px;color:var(--vs-text)}
+.hl-doc h3 small{font-weight:500;color:var(--vs-muted);margin-inline-start:6px}
+.hl-doc ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--vs-line)}
+.hl-item{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:12px;align-items:start;width:100%;padding:10px 6px;border:0;border-bottom:1px solid var(--vs-line);background:none;text-align:start;cursor:pointer;color:var(--vs-text)}
+.hl-item:hover{background:var(--vs-hover)}
+.hl-bar{align-self:stretch;border-radius:2px;border-left:3px solid transparent}
+.hl-text{font:400 14.5px/1.55 var(--vs-sans);overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.hl-text.is-note{font-style:italic}
+.hl-page{font:500 12px var(--vs-sans);color:var(--vs-muted);white-space:nowrap;padding-top:3px}
