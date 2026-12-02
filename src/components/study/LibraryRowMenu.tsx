@@ -26,7 +26,14 @@ export default function LibraryRowMenu({ title, folder, folders, icon, pinned, o
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const close = (e: Event) => {
+      if (!ref.current || ref.current.contains(e.target as Node)) return;
+      setOpen(false);
+      // The click that dismisses the menu must not also open the document underneath it.
+      const swallow = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
+      document.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 500);
+    };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', esc);
@@ -38,7 +45,7 @@ export default function LibraryRowMenu({ title, folder, folders, icon, pinned, o
   const choose = (f: string) => { setOpen(false); if (f && f !== folder) onMove(f); };
 
   return (
-    <div className="lb-menu-wrap" ref={ref} onClick={stop} onKeyDown={stop}>
+    <div className="lb-menu-wrap" ref={ref} onClick={stop} onKeyDown={stop} onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onDoubleClick={stop}>
       <button type="button" className="ls-menu-btn lb-menu-btn" aria-label={`Options for ${title}`} aria-expanded={open}
         onClick={() => { setOpen(v => !v); go('main'); }}>
         <MoreHorizontal size={17} />

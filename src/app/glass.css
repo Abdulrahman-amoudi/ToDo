@@ -529,3 +529,6 @@ html[data-theme] .rd-note-input:focus,html[data-theme] .rd-note-input:focus-visi
 .hl-text{font:400 14.5px/1.55 var(--vs-sans);overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .hl-text.is-note{font-style:italic}
 .hl-page{font:500 12px var(--vs-sans);color:var(--vs-muted);white-space:nowrap;padding-top:3px}
+/* Keep the "…" column in place whatever order the stylesheets load in */
+html[data-theme] .vs-table .vs-tr{grid-template-columns:minmax(0,1fr) 160px 80px 80px 34px}
+@media (max-width:640px){html[data-theme] .vs-table .vs-tr{grid-template-columns:minmax(0,1fr) 70px 34px}}

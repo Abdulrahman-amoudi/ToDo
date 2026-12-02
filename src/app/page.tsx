@@ -2807,6 +2807,7 @@ export default function Home() {
             rows.sort((a, b) => (Number(isPinned(b)) - Number(isPinned(a))) || cmp[libView.sort](a, b));
             const recents = libTab === 'docs' && libFolder === 'all' && !q ? opened.map(r => visible.find(n => n.relativePath === r.path)).filter(Boolean).slice(0, 6) as ObsidianNoteSummary[] : [];
             void libCoverTick;
+            const fromLibMenu = (e: React.SyntheticEvent) => !!(e.target as Element).closest?.('.lb-menu-wrap, .lb-card-menu, .ls-menu');
             const docMenu = (n: ObsidianNoteSummary) => <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} icon={docIcon(n)} pinned={isPinned(n)} onPin={() => libTogglePin(n)} onMove={f => libMove(n, f)} onRename={t => libRename(n, t)} onIcon={i => libSetIcon(n, i)} onDelete={() => setLibConfirm(n)} />;
             const cover = (n: ObsidianNoteSummary) => { const c = vsIsPdf(n) ? getCover(n.relativePath) : null; return c ? <img src={c} alt="" loading="lazy" /> : <span className="lb-cover-ph">{docIcon(n) || (vsIsPdf(n) ? 'PDF' : 'MD')}</span>; };
             return (
@@ -2870,7 +2871,7 @@ export default function Home() {
                     ) : libView.mode === 'grid' && rows.length > 0 ? (
                       <div className="lb-grid">
                         {rows.map(n => (
-                          <div key={n.id} className="lb-card" role="button" tabIndex={0} onClick={() => vsOpen(n, 'library')} onKeyDown={e => { if (e.key === 'Enter') vsOpen(n, 'library'); }}>
+                          <div key={n.id} className="lb-card" role="button" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
                             <span className="lb-cover">{cover(n)}</span>
                             <div className="lb-card-meta">
                               <b dir="auto">{docIcon(n) ? docIcon(n) + ' ' : ''}{n.title.replace(/\.pdf$/i, '')}</b>
@@ -2885,7 +2886,7 @@ export default function Home() {
                       <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span><span aria-hidden /></div>
                       {vaultLoading && !vaultNotes.length ? Array.from({ length: 5 }).map((_, k) => <div key={k} className="vs-tr vs-skel" role="row"><span /><span /><span /><span /></div>) :
                         rows.length ? rows.map(n => (
-                          <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={() => vsOpen(n, 'library')} onKeyDown={e => { if (e.key === 'Enter') vsOpen(n, 'library'); }}>
+                          <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
                             <span className="vs-name">{docIcon(n) ? <span className="lb-emoji" aria-hidden>{docIcon(n)}</span> : <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>{isPinned(n) && <span className="lb-pin" title="Pinned">📌</span>}
                               <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }}>Quiz</button></span>
                             <span className="vs-muted">{n.folder || '—'}</span>
