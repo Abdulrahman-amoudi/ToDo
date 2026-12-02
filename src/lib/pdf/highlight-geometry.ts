@@ -15,3 +15,19 @@ export function highlightGeometry(a: HighlightAnn): { x: number; y: number; w: n
   return { x, y: lineTop + (line - band) / 2, w, h: band, kind };
 }
 
+
+export type TextNoteDraft = { x: number; y: number; text: string; color?: string; fontSize?: number; id?: number; page?: number };
+
+/**
+ * Puts an edited or new text note into a page's annotations. An existing note (with id) is
+ * replaced where it is, or removed when its text was cleared; a new note is added.
+ */
+export function commitTextNote<T extends { id?: number; type?: string }>(pageAnns: T[], draft: TextNoteDraft, now = Date.now()): T[] {
+  const text = draft.text.replace(/\s+$/, '');
+  const { page: _page, ...rest } = draft;
+  const note = { ...rest, text, type: 'text' } as unknown as T;
+  if (draft.id !== undefined && pageAnns.some(a => a.id === draft.id)) {
+    return text.trim() ? pageAnns.map(a => (a.id === draft.id ? { ...note, id: draft.id } : a)) : pageAnns.filter(a => a.id !== draft.id);
+  }
+  return text.trim() ? [...pageAnns, { ...note, id: draft.id ?? now }] : pageAnns;
+}

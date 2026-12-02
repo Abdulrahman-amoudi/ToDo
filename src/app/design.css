@@ -103,8 +103,8 @@ html[data-theme] div:is(.w-6,.w-7,.w-8,.w-9,.w-10,.w-11,.w-12):is(.h-6,.h-7,.h-8
 html[data-theme] div:is(.w-6,.w-7,.w-8,.w-9,.w-10,.w-11,.w-12):is(.h-6,.h-7,.h-8,.h-9,.h-10,.h-11,.h-12):has(> svg:only-child) svg{color:var(--vs-muted)!important}
 
 /* ---------- controls ---------- */
-html[data-theme] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select,.clay-input){background:var(--vs-sunk)!important;border:1px solid var(--vs-line)!important;border-radius:6px!important;color:var(--vs-text)!important;box-shadow:none!important}
-html[data-theme] :is(input,textarea,select,.clay-input):focus{background:var(--theme-bg)!important;border-color:var(--vs-accent)!important;box-shadow:0 0 0 3px var(--vs-accent-soft)!important;outline:0!important}
+html[data-theme] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea:not(.rd-note-input),select,.clay-input){background:var(--vs-sunk)!important;border:1px solid var(--vs-line)!important;border-radius:6px!important;color:var(--vs-text)!important;box-shadow:none!important}
+html[data-theme] :is(input,textarea:not(.rd-note-input),select,.clay-input):focus{background:var(--theme-bg)!important;border-color:var(--vs-accent)!important;box-shadow:0 0 0 3px var(--vs-accent-soft)!important;outline:0!important}
 html[data-theme] :is(input,textarea)::placeholder{color:var(--vs-muted)!important;opacity:.75}
 /* primary actions: solid ink (black on light themes, white on dark) */
 html[data-theme] :is(.theme-btn-primary,.clay-btn-primary,.clay-btn-purple,.clay-btn-emerald),html[data-theme] :is(button,a,label):is([class~="bg-[var(--theme-primary,#3b82f6)]"],[class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-primary,#6366f1)]"]){

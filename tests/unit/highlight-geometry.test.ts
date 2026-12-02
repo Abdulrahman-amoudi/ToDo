@@ -21,3 +21,23 @@ describe('highlightGeometry', () => {
     assert.equal(highlightGeometry({ startX: 100, startY: 0, w: -40, h: 10 }).x, 60);
   });
 });
+
+import { commitTextNote } from '../../src/lib/pdf/highlight-geometry.ts';
+describe('commitTextNote', () => {
+  const base = [{ id: 1, type: 'text', x: 0, y: 0, text: 'a' }, { id: 2, type: 'highlight' }];
+  it('adds a new note', () => {
+    assert.equal(commitTextNote(base, { x: 5, y: 5, text: 'new' }, 99).length, 3);
+  });
+  it('edits a note in place instead of duplicating it', () => {
+    const out = commitTextNote(base, { id: 1, x: 3, y: 4, text: 'changed' });
+    assert.equal(out.length, 2);
+    assert.equal((out[0] as any).text, 'changed');
+  });
+  it('removes a note whose text was cleared, and ignores empty new notes', () => {
+    assert.equal(commitTextNote(base, { id: 1, x: 0, y: 0, text: '  ' }).length, 1);
+    assert.equal(commitTextNote(base, { x: 0, y: 0, text: '' }).length, 2);
+  });
+  it('keeps several lines', () => {
+    assert.equal((commitTextNote([], { x: 0, y: 0, text: 'one\ntwo' }, 1)[0] as any).text, 'one\ntwo');
+  });
+});

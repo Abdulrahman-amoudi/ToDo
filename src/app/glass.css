@@ -441,3 +441,17 @@ html[data-theme] .lb-newfolder button:disabled{opacity:.4;cursor:default}
 .lb-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb-toast button{border:0;background:transparent;color:inherit;font:700 14px var(--vs-sans);text-decoration:underline;cursor:pointer;padding:2px 4px}
 @media (max-width:640px){.lb-toast{bottom:88px}}
+
+/* PDF text notes: the saved note and the editor share one box model so text never jumps */
+.rd-note{padding:2px 6px;border:1px dashed transparent;border-radius:4px;white-space:pre;line-height:1.2;background:transparent}
+.rd-note-edit{position:absolute;z-index:50;pointer-events:auto;mix-blend-mode:normal}
+.rd-note-bar{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;align-items:center;gap:2px;padding:3px;border-radius:8px;background:#fff;border:1px solid rgba(0,0,0,.12);box-shadow:0 4px 14px rgba(0,0,0,.14);white-space:nowrap}
+.rd-note-bar button{height:26px;min-width:26px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:#1f2328;font:600 12px var(--vs-sans,system-ui);display:grid;place-items:center;cursor:pointer}
+.rd-note-bar button:hover{background:rgba(0,0,0,.06)}
+.rd-note-move{cursor:grab!important;touch-action:none}
+.rd-note-move:active{cursor:grabbing!important}
+.rd-note-size{font:500 11px var(--vs-sans,system-ui);color:#6b7280;min-width:18px;text-align:center}
+.rd-note-del{color:#b42318!important}
+html[data-theme] .rd-note-input:focus,html[data-theme] .rd-note-input:focus-visible,.rd-note-input:focus-visible{outline:none!important;box-shadow:none!important}
+.rd-note-input{display:block;resize:none;overflow:hidden;outline:none;border-color:rgba(37,99,235,.55);background:rgba(255,255,255,.55);min-width:6ch;font-weight:700}
+.rd-note-input::placeholder{color:rgba(0,0,0,.3);font-weight:500}

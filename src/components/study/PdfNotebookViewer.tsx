@@ -9,12 +9,12 @@ import ArabicTextLayer from './ArabicTextLayer';
 import NotesPanel from './NotesPanel';
 import { usePdfReaderUX, findInPages } from './usePdfReaderUX';
 import { Search as SearchIcon, X as CloseIcon } from 'lucide-react';
-import { ChevronLeft, ChevronRight, PenTool, Save, Check, Highlighter, Type, MousePointer2, ZoomIn, ZoomOut, Eraser, Undo2, Sidebar, Hand, Eye, EyeOff, Square, Baseline, Maximize2, Sparkles, BookOpen, HelpCircle, PanelLeftOpen, PanelRightOpen, Minimize2, PanelRight, MonitorSmartphone } from 'lucide-react';
+import { Move, Trash2, ChevronLeft, ChevronRight, PenTool, Save, Check, Highlighter, Type, MousePointer2, ZoomIn, ZoomOut, Eraser, Undo2, Sidebar, Hand, Eye, EyeOff, Square, Baseline, Maximize2, Sparkles, BookOpen, HelpCircle, PanelLeftOpen, PanelRightOpen, Minimize2, PanelRight, MonitorSmartphone } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { updateFrontmatterField } from '@/lib/obsidian/parser';
 import { recordMutation, markMutationSynced, markMutationFailed } from '@/lib/storage/offline-wal';
 import { getCachedPdfBlob, cachePdfBlob } from '@/lib/pdf/pdf-cache';
-import { highlightGeometry } from '@/lib/pdf/highlight-geometry';
+import { highlightGeometry, commitTextNote } from '@/lib/pdf/highlight-geometry';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; // copied from node_modules by scripts/copy-pdfjs.mjs
 
@@ -74,7 +74,7 @@ export default function PdfNotebookViewer({
   const [showNotes, setShowNotes] = useState(() => typeof window === 'undefined' ? true : !(window.innerWidth < 1024 || (window.innerHeight >= window.innerWidth && window.innerWidth <= 1180)));
   const [activeNotesTab, setActiveNotesTab] = useState<'ai' | 'notes' | 'quiz'>('ai');
   const [isBookMinimized, setIsBookMinimized] = useState(false);
-  const [pendingText, setPendingText] = useState<{x: number, y: number, text: string, color?: string, fontSize?: number, id?: number} | null>(null);
+  const [pendingText, setPendingText] = useState<{x: number, y: number, text: string, color?: string, fontSize?: number, id?: number, page?: number} | null>(null);
   const [viewerEngine, setViewerEngine] = useState<'pdfjs' | 'native'>('pdfjs');
   const [highlightMode, setHighlightMode] = useState<'box' | 'text'>('box');
   const [highlightStart, setHighlightStart] = useState<{x: number, y: number} | null>(null);
@@ -303,6 +303,26 @@ export default function PdfNotebookViewer({
     });
   };
 
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
+  const editingNoteKey = pendingText ? `${pendingText.page}-${pendingText.id ?? 'new'}` : '';
+  useEffect(() => {
+    const el = noteInputRef.current;
+    if (!el || !editingNoteKey) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [editingNoteKey]);
+  const commitPendingText = () => {
+    const d = pendingTextRef.current;
+    if (!d) return;
+    const pg = d.page ?? pageNumber;
+    setAnnotations(prev => {
+      const next = commitTextNote(prev[pg] || [], d);
+      if (next !== (prev[pg] || [])) isDirtyRef.current = true;
+      return { ...prev, [pg]: next };
+    });
+    setPendingText(null);
+  };
+
   const handleContainerMouseUp = (e: React.MouseEvent | React.TouchEvent) => {
     if (!overlayRef.current) return;
     const containerRect = overlayRef.current.getBoundingClientRect();
@@ -314,7 +334,7 @@ export default function PdfNotebookViewer({
 
       const x = (coords.clientX - containerRect.left) / zoomLevel;
       const y = (coords.clientY - containerRect.top) / zoomLevel;
-      setPendingText({ x, y, text: '', color: textColor, fontSize: 24 });
+      setPendingText({ x, y, text: '', color: textColor, fontSize: 24, page: pageNumber });
       return;
     }
 
@@ -493,16 +513,12 @@ export default function PdfNotebookViewer({
     let saveAnnotations = forceAnnotations !== undefined ? forceAnnotations : annotationsRef.current;
     
     // Commit any active pending text annotation before persisting
-    if (pendingTextRef.current && pendingTextRef.current.text.trim()) {
+    if (pendingTextRef.current) {
       const pending = pendingTextRef.current;
-      const newAnn = { id: Date.now(), type: 'text', ...pending };
-      saveAnnotations = {
-        ...saveAnnotations,
-        [pageNumber]: [...(saveAnnotations[pageNumber] || []), newAnn]
-      };
+      const pg = pending.page ?? pageNumber;
+      saveAnnotations = { ...saveAnnotations, [pg]: commitTextNote(saveAnnotations[pg] || [], pending) };
       setAnnotations(saveAnnotations);
       setPendingText(null);
-      // setPdfTool('cursor');
     }
 
     const saveNotes = forceNotes !== undefined ? forceNotes : notesRef.current;
@@ -605,13 +621,10 @@ export default function PdfNotebookViewer({
     let saveAnnotations = forceAnnotations !== undefined ? forceAnnotations : annotationsRef.current;
     
     // Commit any active pending text annotation before persisting
-    if (pendingTextRef.current && pendingTextRef.current.text.trim()) {
+    if (pendingTextRef.current) {
       const pending = pendingTextRef.current;
-      const newAnn = { id: Date.now(), type: 'text', ...pending };
-      saveAnnotations = {
-        ...saveAnnotations,
-        [pageNumber]: [...(saveAnnotations[pageNumber] || []), newAnn]
-      };
+      const pg = pending.page ?? pageNumber;
+      saveAnnotations = { ...saveAnnotations, [pg]: commitTextNote(saveAnnotations[pg] || [], pending) };
       annotationsRef.current = saveAnnotations;
       setAnnotations(saveAnnotations);
       setPendingText(null);
@@ -1222,16 +1235,17 @@ export default function PdfNotebookViewer({
                     );
                   }
                   if (ann.type === 'text') {
+                    if (pendingText && pendingText.id === ann.id) return null;
                     return (
                       <div 
                         key={ann.id} 
-                        onMouseDown={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } else if (pdfTool === 'cursor' || pdfTool === 'text') { e.stopPropagation(); setPendingText({ x: ann.x, y: ann.y, text: ann.text, color: ann.color, fontSize: ann.fontSize || 24, id: ann.id }); setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
-                        onTouchStart={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } else if (pdfTool === 'cursor' || pdfTool === 'text') { e.stopPropagation(); setPendingText({ x: ann.x, y: ann.y, text: ann.text, color: ann.color, fontSize: ann.fontSize || 24, id: ann.id }); setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
-                        className={`absolute font-bold bg-transparent px-2 py-1 whitespace-pre select-none ${(pdfTool === 'eraser' || pdfTool === 'cursor' || pdfTool === 'text') ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`} 
+                        onPointerDown={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } else if (pdfTool === 'cursor' || pdfTool === 'text') { e.stopPropagation(); } }} onPointerUp={(e) => { if (pdfTool === 'cursor' || pdfTool === 'text') e.stopPropagation(); }} onClick={(e) => { if (pdfTool !== 'cursor' && pdfTool !== 'text') return; e.stopPropagation(); if (pendingTextRef.current && pendingTextRef.current.id !== ann.id) commitPendingText(); setPendingText({ x: ann.x, y: ann.y, text: ann.text, color: ann.color, fontSize: ann.fontSize || 24, id: ann.id, page: pageNumber }); }} 
+                        
+                        className={`rd-note absolute font-bold select-none ${(pdfTool === 'eraser' || pdfTool === 'cursor' || pdfTool === 'text') ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`} 
                         style={{ 
                           left: ann.x * zoomLevel, 
                           top: ann.y * zoomLevel, 
-                          fontSize: `${Math.max(12, Math.round((ann.fontSize || 24) * zoomLevel))}px`,
+                          fontSize: `${(ann.fontSize || 24) * zoomLevel}px`,
                           lineHeight: 1.2,
                           fontFamily: (ann.text || '').match(/[\u0600-\u06FF]/) ? 'var(--font-lemonada)' : 'var(--font-caveat)', 
                           color: ann.color || '#9333ea',
@@ -1246,94 +1260,50 @@ export default function PdfNotebookViewer({
                   return null;
                 })}
 
-                {pendingText && (
-                  <div 
-                    className="absolute z-50 flex flex-col gap-1 pointer-events-none"
-                    style={{ 
-                      left: pendingText.x * zoomLevel, 
-                      top: pendingText.y * zoomLevel - 30
-                    }}
-                  >
-                    <div className="flex items-center gap-1 bg-slate-800 p-1 rounded shadow-lg pointer-events-auto border border-slate-700 w-max">
-                      <button 
-                        onPointerDown={(e) => e.preventDefault()}
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPendingText({ ...pendingText, fontSize: Math.max(12, (pendingText.fontSize || 24) - 2) }); }}
-                        className="w-6 h-6 flex items-center justify-center rounded bg-slate-700 text-white hover:bg-slate-600 text-xs font-bold"
-                      >A-</button>
-                      <button 
-                        onPointerDown={(e) => e.preventDefault()}
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPendingText({ ...pendingText, fontSize: Math.min(72, (pendingText.fontSize || 24) + 2) }); }}
-                        className="w-6 h-6 flex items-center justify-center rounded bg-slate-700 text-white hover:bg-slate-600 text-xs font-bold"
-                      >A+</button>
-                      <div 
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (e.pointerId) e.currentTarget.setPointerCapture(e.pointerId);
-                          const startX = e.clientX;
-                          const startY = e.clientY;
-                          const startPX = pendingText.x;
-                          const startPY = pendingText.y;
-                          const handleMove = (ev: any) => {
-                             setPendingText(p => p ? { ...p, x: startPX + (ev.clientX - startX) / zoomLevel, y: startPY + (ev.clientY - startY) / zoomLevel } : p);
-                          };
-                          const handleUp = (ev: any) => {
-                             try {
-                               if (ev.pointerId && ev.currentTarget && typeof ev.currentTarget.releasePointerCapture === 'function') {
-                                 ev.currentTarget.releasePointerCapture(ev.pointerId);
-                               }
-                             } catch (err) {}
-                             window.removeEventListener('pointermove', handleMove);
-                             window.removeEventListener('pointerup', handleUp);
-                             window.removeEventListener('pointercancel', handleUp);
-                          };
-                          window.addEventListener('pointermove', handleMove);
-                          window.addEventListener('pointerup', handleUp);
-                          window.addEventListener('pointercancel', handleUp);
-                        }}
-                        className="px-2 h-6 flex items-center justify-center rounded bg-purple-600 text-white hover:bg-purple-500 text-xs font-bold cursor-move touch-none"
-                      >
-                        Drag to Move
-                      </div>
-                    </div>
-                    <input
-                      autoFocus
-                      type="text"
-                      dir="auto"
-                      value={pendingText.text}
-                      onChange={(e) => setPendingText({ ...pendingText, text: e.target.value })}
-                      onBlur={() => {
-                        if (pendingText.text.trim()) {
-                          isDirtyRef.current = true;
-                          setAnnotations(prev => ({
-                            ...prev,
-                            [pageNumber]: [...(prev[pageNumber] || []), { id: pendingText.id || Date.now(), type: 'text', ...pendingText }]
-                          }));
-                        }
-                        setPendingText(null);
-                        // setPdfTool('cursor');
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.currentTarget.blur();
-                        }
-                        if (e.key === 'Escape') {
-                          setPendingText(null);
-                          // setPdfTool('cursor');
-                        }
-                      }}
-                      className="font-bold bg-transparent px-2 py-1 border-2 border-dashed border-purple-500/50 outline-none pointer-events-auto min-w-[150px]"
-                      style={{ 
-                        marginTop: '30px',
-                        fontSize: `${Math.max(12, Math.round((pendingText.fontSize || 24) * zoomLevel))}px`,
-                        lineHeight: 1.2,
-                        fontFamily: pendingText.text.match(/[\u0600-\u06FF]/) ? 'var(--font-lemonada)' : 'var(--font-caveat)',
-                        color: pendingText.color || textColor
-                      }}
-                    />
-                  </div>
-                )}
               </div>
+              {pendingText && (pendingText.page ?? pageNumber) === pageNumber && (
+                <div className="rd-note-edit" style={{ left: pendingText.x * zoomLevel, top: pendingText.y * zoomLevel, zIndex: 40 }}
+                  onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                  <div className="rd-note-bar" role="toolbar" aria-label="Text note">
+                    <button type="button" title="Drag to move" aria-label="Move note" className="rd-note-move"
+                      onPointerDown={(e) => {
+                        e.preventDefault(); e.stopPropagation();
+                        const sx = e.clientX, sy = e.clientY, px = pendingText.x, py = pendingText.y;
+                        const move = (ev: PointerEvent) => setPendingText(p => p ? { ...p, x: Math.max(0, px + (ev.clientX - sx) / zoomLevel), y: Math.max(0, py + (ev.clientY - sy) / zoomLevel) } : p);
+                        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); noteInputRef.current?.focus(); };
+                        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+                      }}><Move size={13} /></button>
+                    <button type="button" title="Smaller text" aria-label="Smaller text" onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.max(10, (p.fontSize || 24) - 2) } : p)}>A−</button>
+                    <span className="rd-note-size">{pendingText.fontSize || 24}</span>
+                    <button type="button" title="Bigger text" aria-label="Bigger text" onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.min(72, (p.fontSize || 24) + 2) } : p)}>A+</button>
+                    <button type="button" title={pendingText.id !== undefined ? 'Delete note' : 'Discard'} aria-label="Delete note" className="rd-note-del" onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => { const d = pendingText; setPendingText(null); if (d.id !== undefined) { isDirtyRef.current = true; setAnnotations(prev => ({ ...prev, [pageNumber]: (prev[pageNumber] || []).filter(x => x.id !== d.id) })); } }}><Trash2 size={13} /></button>
+                  </div>
+                  <textarea
+                    ref={noteInputRef}
+                    autoFocus
+                    dir="auto"
+                    rows={1}
+                    value={pendingText.text}
+                    placeholder="Type a note"
+                    onChange={(e) => setPendingText(p => p ? { ...p, text: e.target.value } : p)}
+                    onBlur={() => commitPendingText()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+                      if (e.key === 'Escape') { e.preventDefault(); setPendingText(null); }
+                    }}
+                    className="rd-note rd-note-input"
+                    style={{
+                      fontSize: `${(pendingText.fontSize || 24) * zoomLevel}px`,
+                      lineHeight: 1.2,
+                      fontFamily: pendingText.text.match(/[\u0600-\u06FF]/) ? 'var(--font-lemonada)' : 'var(--font-caveat)',
+                      color: pendingText.color || '#9333ea',
+                      width: `${Math.max(6, ...pendingText.text.split('\n').map(l => l.length + 1)) * (/[\u0600-\u06FF]/.test(pendingText.text) ? 1.45 : 0.85)}ch`,
+                      height: `${(pendingText.text.split('\n').length * 1.2 * (pendingText.fontSize || 24) * zoomLevel) + 10}px`,
+                    }}
+                  />
+                </div>
+              )}
               {/* Custom High-Precision Arabic RTL Text Layer */}
               <ArabicTextLayer
                 pageNumber={pageNumber}
