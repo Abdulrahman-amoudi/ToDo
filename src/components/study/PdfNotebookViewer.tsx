@@ -742,7 +742,7 @@ export default function PdfNotebookViewer({
             const containerRect = overlayRef.current.getBoundingClientRect();
 
             // 1. Collect only valid trimmed text sub-ranges inside actual textLayer spans
-            const rawRects: { left: number; top: number; width: number; height: number; right: number; bottom: number; fontPx?: number }[] = [];
+            const rawRects: { left: number; top: number; width: number; height: number; right: number; bottom: number; fontPx?: number; lineTop?: number; lineH?: number }[] = [];
             const textNodes: Text[] = [];
             const root = range.commonAncestorContainer;
 
@@ -790,6 +790,8 @@ export default function PdfNotebookViewer({
               const parentSpan = textNode.parentElement?.closest('span');
               const spanBounding = parentSpan ? parentSpan.getBoundingClientRect() : null;
               const spanFontPx = parentSpan ? parseFloat(getComputedStyle(parentSpan).fontSize) || 0 : 0;
+              // Our own text layer puts each span exactly on the printed line (top = line top, height = glyph box).
+              const lineBox = parentSpan && parentSpan.classList.contains('arabic-text-line') && spanBounding ? { top: spanBounding.top, h: spanBounding.height } : null;
 
               const fullContent = textNode.textContent || '';
               const nodeLength = fullContent.length;
@@ -838,7 +840,9 @@ export default function PdfNotebookViewer({
                       height: r.height,
                       right: clampedRight,
                       bottom: r.bottom,
-                      fontPx: spanFontPx
+                      fontPx: spanFontPx,
+                      lineTop: lineBox?.top,
+                      lineH: lineBox?.h
                     });
                   }
                 } catch (e) {
@@ -868,9 +872,17 @@ export default function PdfNotebookViewer({
             //    pdf.js line boxes are often taller than the letters (Arabic especially), so cap
             //    by font size, but never make the band taller than the line itself.
             const processedRects = rawRects.map(rect => {
-              const target = rect.fontPx ? rect.fontPx * 1.2 : rect.height * 0.92;
-              const bandH = Math.min(rect.height, Math.max(target, 4));
-              const bandTop = rect.top + (rect.height - bandH) / 2;
+              let bandH: number, bandTop: number;
+              if (rect.lineTop !== undefined && rect.lineH) {
+                // Printed line box runs from the top of the letters to the baseline; reach a little
+                // below for Arabic descenders (ي، ر، و) and a hair above for hamza and harakat.
+                bandH = rect.lineH * 1.22;
+                bandTop = rect.lineTop - rect.lineH * 0.04;
+              } else {
+                const target = rect.fontPx ? rect.fontPx * 1.2 : rect.height * 0.92;
+                bandH = Math.min(rect.height, Math.max(target, 4));
+                bandTop = rect.top + (rect.height - bandH) / 2;
+              }
               return {
                 left: (rect.left - containerRect.left) / zoomLevel,
                 top: (bandTop - containerRect.top) / zoomLevel,

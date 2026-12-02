@@ -29,6 +29,7 @@ export const DEMO_NOTES = [
   { id: 'n1', title: 'Subnetting cheat sheet', relativePath: 'Uni/Networking/Subnetting.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 840, lastModifiedMs: Date.now() - day },
   { id: 'n2', title: 'OSI model', relativePath: 'Uni/Networking/OSI model.md', folder: 'Uni/Networking', tags: ['networking'], wordCount: 1210, lastModifiedMs: Date.now() - 3 * day },
   { id: 'n3', title: 'Unit 11 — Cyber security assignment brief', relativePath: 'Uni/Cyber/Unit 11 brief.pdf', folder: 'Uni/Cyber', tags: ['pdf'], wordCount: 3400, lastModifiedMs: Date.now() - 2 * day },
+  { id: 'n6', title: 'الوحدة ١١ — الأمن السيبراني', relativePath: 'Uni/Cyber/الوحدة 11.pdf', folder: 'Uni/Cyber', tags: ['pdf'], wordCount: 120, lastModifiedMs: Date.now() - 2.5 * day },
   { id: 'n5', title: 'History (long)', relativePath: 'Uni/History.md', folder: 'Uni', tags: [], wordCount: 15094, lastModifiedMs: Date.now() - 4 * day },
   { id: 'n4', title: 'Reading list', relativePath: 'Personal/Reading list.md', folder: 'Personal', tags: [], wordCount: 160, lastModifiedMs: Date.now() - 9 * day },
 ];
@@ -66,7 +67,7 @@ export function installDemoBackend() {
       const { notePath } = JSON.parse(String(init?.body || '{}'));
       const n = DEMO_NOTES.find(d => d.relativePath === notePath) || DEMO_NOTES[0];
       const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
-      const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : {};
+      const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : n.id === 'n6' ? { pdf_url: '/demo/arabic-test.pdf' } : {};
       return json({ note: { ...n, absolutePath: n.relativePath, frontmatter, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
     }
     if (url.startsWith('/api/obsidian/graph')) {
