@@ -1,6 +1,10 @@
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@/lib/supabase/client';
 import { DEMO, demoLibrary } from '@/lib/tasks/demo';
+import { processPageTextContent } from '@/lib/pdf/arabic-bidi';
 import type { ObsidianNoteSummary } from '@/types/obsidian';
+
+// Same client the rest of the app signs in with (cookie session), so row-level security sees the user.
+const db = () => createClient();
 
 /** Folder names are free text; keep them tidy and comparable. */
 export function cleanFolderName(raw: string): string {
@@ -17,24 +21,142 @@ export function storagePathFromPdfUrl(pdfUrl: string | undefined | null, userId:
   return path.startsWith(`vault_pdfs/${userId}/`) && !path.includes('..') ? path : null;
 }
 
+/** A path that doesn't clash with anything already in the library ("Brief.pdf.md" -> "Brief (2).pdf.md"). */
+export function uniqueDocPath(folder: string, fileName: string, taken: Set<string>): string {
+  const dot = fileName.lastIndexOf('.');
+  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const ext = dot > 0 ? fileName.slice(dot) : '';
+  for (let n = 1; n < 1000; n++) {
+    const name = n === 1 ? `${stem}${ext}` : `${stem} (${n})${ext}`;
+    const path = `${folder}/${name}.md`;
+    if (!taken.has(path)) return path;
+  }
+  return `${folder}/${stem}-${Date.now()}${ext}.md`;
+}
+
 export async function moveDocument(note: ObsidianNoteSummary, folder: string, userId: string): Promise<void> {
   const target = cleanFolderName(folder) || 'Root';
   if (DEMO) { demoLibrary.move(note.id, target); return; }
-  const { error } = await supabase.from('vault_notes').update({ folder: target }).eq('path', note.relativePath).eq('user_id', userId);
+  const { error } = await db().from('vault_notes').update({ folder: target }).eq('path', note.relativePath).eq('user_id', userId);
   if (error) throw new Error(error.message);
+}
+
+/** Renames a folder by moving every document in it (and in its sub-folders). */
+export async function renameFolder(notes: ObsidianNoteSummary[], from: string, to: string, userId: string): Promise<void> {
+  const target = cleanFolderName(to);
+  if (!target || target === from) return;
+  for (const n of notes) {
+    const f = n.folder || 'Root';
+    if (f === from || f.startsWith(from + '/')) await moveDocument(n, target + f.slice(from.length), userId);
+  }
 }
 
 /** Deletes the document row (its highlights and notes live inside it), then the uploaded PDF file. */
 export async function deleteDocument(note: ObsidianNoteSummary, userId: string): Promise<void> {
   if (DEMO) { demoLibrary.remove(note.id); return; }
-  const { data: row, error: readErr } = await supabase.from('vault_notes').select('content').eq('path', note.relativePath).eq('user_id', userId).maybeSingle();
+  const client = db();
+  const { data: row, error: readErr } = await client.from('vault_notes').select('content').eq('path', note.relativePath).eq('user_id', userId).maybeSingle();
   if (readErr) throw new Error(readErr.message);
   const pdfUrl = /^pdf_url:\s*"?([^"\n]+)"?/m.exec(row?.content || '')?.[1];
-  const { error } = await supabase.from('vault_notes').delete().eq('path', note.relativePath).eq('user_id', userId);
+  const { error } = await client.from('vault_notes').delete().eq('path', note.relativePath).eq('user_id', userId);
   if (error) throw new Error(error.message);
   const objectPath = storagePathFromPdfUrl(pdfUrl, userId);
   if (objectPath) {
     // The row is gone either way; a leftover file costs storage but loses nothing.
-    await supabase.storage.from('media').remove([objectPath]).catch(() => undefined);
+    await client.storage.from('media').remove([objectPath]).catch(() => undefined);
   }
+}
+
+// ---- upload ------------------------------------------------------------------------------
+
+const clean = (str: string) => (str || '')
+  .replace(/[\0\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+  .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+
+/** Text of the first 50 pages, in reading order (Arabic included), for search, quizzes and Ask AI. */
+async function extractPdfText(file: File): Promise<string> {
+  const { pdfjs } = await import('react-pdf');
+  if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/' }).promise;
+  const pages = Math.min(pdf.numPages, 50);
+  let text = '';
+  for (let i = 1; i <= pages; i++) {
+    const page = await pdf.getPage(i);
+    const lines = processPageTextContent(await page.getTextContent(), page.getViewport({ scale: 1 }));
+    text += lines.map(l => l.fullText).join('\n') + '\n\n';
+  }
+  if (pdf.numPages > 50) text += '\n(First 50 pages indexed for search and quizzes.)';
+  return text;
+}
+
+export type UploadProgress = { done: number; total: number; current: string };
+
+/** Uploads PDFs into a folder. Never overwrites: a name that's already taken gets " (2)". */
+export async function uploadDocuments(files: File[], opts: { userId: string; folder: string; existing: ObsidianNoteSummary[]; onProgress?: (p: UploadProgress) => void }): Promise<{ added: number; failed: { name: string; error: string }[] }> {
+  const folder = cleanFolderName(opts.folder) || 'Documents';
+  const taken = new Set(opts.existing.map(n => n.relativePath));
+  const pdfs = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+  const failed: { name: string; error: string }[] = files.filter(f => !pdfs.includes(f)).map(f => ({ name: f.name, error: 'Only PDF files can be uploaded here' }));
+  let added = 0;
+  for (let i = 0; i < pdfs.length; i++) {
+    const file = pdfs[i];
+    opts.onProgress?.({ done: i, total: pdfs.length, current: file.name });
+    try {
+      const fileName = clean(file.name).replace(/"/g, "'").trim() || 'document.pdf';
+      const path = uniqueDocPath(folder, fileName, taken);
+      // Title follows the de-duplicated name, so a second "Brief.pdf" shows as "Brief (2)".
+      const title = path.slice(folder.length + 1).replace(/\.md$/, '').replace(/\.pdf$/i, '');
+      taken.add(path);
+      if (DEMO) { demoLibrary.add({ title, folder, path, file }); added++; continue; }
+      const client = db();
+      const storagePath = `vault_pdfs/${opts.userId}/${Date.now()}_${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { error: upErr } = await client.storage.from('media').upload(storagePath, file, { contentType: 'application/pdf', upsert: false });
+      if (upErr) throw new Error(upErr.message);
+      const { data: { publicUrl } } = client.storage.from('media').getPublicUrl(storagePath);
+      let text = '';
+      try { text = clean(await extractPdfText(file)); } catch { /* an unreadable text layer still leaves a viewable PDF */ }
+      const content = `---\ntitle: "${title.replace(/"/g, "'")}"\ntype: "pdf"\npdf_url: "${publicUrl}"\nfile_name: "${fileName}"\nuploaded_at: "${new Date().toISOString()}"\n---\n\n${text}`;
+      const { error } = await client.from('vault_notes').insert([{
+        user_id: opts.userId, title, content, path, folder, tags: ['document', 'pdf'],
+        word_count: text.split(/\s+/).filter(Boolean).length, updated_at: new Date().toISOString(),
+      }]);
+      if (error) { await client.storage.from('media').remove([storagePath]).catch(() => undefined); throw new Error(error.message); }
+      added++;
+    } catch (err: any) {
+      failed.push({ name: file.name, error: err?.message || 'Upload failed' });
+    }
+  }
+  opts.onProgress?.({ done: pdfs.length, total: pdfs.length, current: '' });
+  return { added, failed };
+}
+
+// ---- empty folders -------------------------------------------------------------------------
+// A folder normally exists because something is in it; folders made ahead of time are kept here.
+const folderKey = (uid: string) => `vt_lib_folders_${uid}`;
+export function loadSavedFolders(uid: string): string[] {
+  try { const v = JSON.parse(localStorage.getItem(folderKey(uid)) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; }
+}
+export function saveFolders(uid: string, folders: string[]) {
+  try { localStorage.setItem(folderKey(uid), JSON.stringify(Array.from(new Set(folders)).sort())); } catch { /* private mode */ }
+}
+
+// ---- rename & icon -------------------------------------------------------------------------
+/** A document's icon is kept as an "icon:<emoji>" tag, so it follows the document to every device. */
+export const docIcon = (n: { tags?: string[] }) => n.tags?.find(t => t.startsWith('icon:'))?.slice(5) || '';
+export const visibleTags = (n: { tags?: string[] }) => (n.tags || []).filter(t => !t.startsWith('icon:'));
+
+export async function renameDocument(note: ObsidianNoteSummary, title: string, userId: string): Promise<void> {
+  const t = clean(title).trim().slice(0, 160);
+  if (!t) throw new Error('A name is needed');
+  if (DEMO) { demoLibrary.patch(note.id, { title: t }); return; }
+  const { error } = await db().from('vault_notes').update({ title: t }).eq('path', note.relativePath).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+}
+
+export async function setDocumentIcon(note: ObsidianNoteSummary, icon: string, userId: string): Promise<string[]> {
+  const tags = [...visibleTags(note), ...(icon ? [`icon:${icon}`] : [])];
+  if (DEMO) { demoLibrary.patch(note.id, { tags }); return tags; }
+  const { error } = await db().from('vault_notes').update({ tags }).eq('path', note.relativePath).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+  return tags;
 }

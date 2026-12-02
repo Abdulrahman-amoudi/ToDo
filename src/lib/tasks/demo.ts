@@ -35,10 +35,20 @@ export const DEMO_NOTES = [
 ];
 // Demo-only library edits (delete / move), kept across reloads.
 const LIB_KEY = 'vt_demo_library_v1';
-type LibEdits = { removed: string[]; folders: Record<string, string> };
-const readLib = (): LibEdits => { try { return { removed: [], folders: {}, ...JSON.parse(localStorage.getItem(LIB_KEY) || '{}') }; } catch { return { removed: [], folders: {} }; } };
+type DemoNote = (typeof DEMO_NOTES)[number];
+type LibEdits = { removed: string[]; folders: Record<string, string>; added: DemoNote[]; patches?: Record<string, Partial<DemoNote>> };
+const readLib = (): LibEdits => { try { return { removed: [], folders: {}, added: [], ...JSON.parse(localStorage.getItem(LIB_KEY) || '{}') }; } catch { return { removed: [], folders: {}, added: [] }; } };
+const demoBlobs = new Map<string, string>();
 export const demoLibrary = {
-  notes() { const e = readLib(); return DEMO_NOTES.filter(n => !e.removed.includes(n.id)).map(n => e.folders[n.id] ? { ...n, folder: e.folders[n.id] } : n); },
+  notes() { const e = readLib(); return [...DEMO_NOTES, ...e.added].filter(n => !e.removed.includes(n.id)).map(n => ({ ...n, ...(e.patches?.[n.id] || {}), ...(e.folders[n.id] ? { folder: e.folders[n.id] } : {}) })); },
+  patch(id: string, p: Partial<DemoNote>) { const e = readLib(); e.patches = { ...(e.patches || {}), [id]: { ...(e.patches?.[id] || {}), ...p } }; localStorage.setItem(LIB_KEY, JSON.stringify(e)); },
+  add(d: { title: string; folder: string; path: string; file: File }) {
+    const e = readLib(); const id = 'u' + Date.now() + Math.random().toString(36).slice(2, 6);
+    demoBlobs.set(d.path, URL.createObjectURL(d.file));
+    e.added.push({ id, title: d.title, relativePath: d.path, folder: d.folder, tags: ['pdf'], wordCount: 0, lastModifiedMs: Date.now() });
+    localStorage.setItem(LIB_KEY, JSON.stringify(e));
+  },
+  blobFor(path: string) { return demoBlobs.get(path); },
   remove(id: string) { const e = readLib(); e.removed.push(id); localStorage.setItem(LIB_KEY, JSON.stringify(e)); },
   move(id: string, folder: string) { const e = readLib(); e.folders[id] = folder; localStorage.setItem(LIB_KEY, JSON.stringify(e)); },
 };
@@ -65,9 +75,10 @@ export function installDemoBackend() {
     if (url.startsWith('/api/obsidian/notes')) return json({ notes: demoLibrary.notes() });
     if (url.startsWith('/api/obsidian/read')) {
       const { notePath } = JSON.parse(String(init?.body || '{}'));
-      const n = DEMO_NOTES.find(d => d.relativePath === notePath) || DEMO_NOTES[0];
+      const n = demoLibrary.notes().find(d => d.relativePath === notePath) || DEMO_NOTES[0];
       const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
-      const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : n.id === 'n6' ? { pdf_url: '/demo/arabic-test.pdf' } : {};
+      const blob = demoLibrary.blobFor(n.relativePath);
+      const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : n.id === 'n6' ? { pdf_url: '/demo/arabic-test.pdf' } : blob ? { pdf_url: blob } : {};
       return json({ note: { ...n, absolutePath: n.relativePath, frontmatter, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
     }
     if (url.startsWith('/api/obsidian/graph')) {

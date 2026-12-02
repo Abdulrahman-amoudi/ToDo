@@ -1,19 +1,24 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import { MoreHorizontal, FolderInput, Trash2, Check, FolderPlus } from 'lucide-react';
+import { MoreHorizontal, FolderInput, Trash2, Check, FolderPlus, Pencil, Smile } from 'lucide-react';
+
+const ICONS = ['📘', '📗', '📕', '📙', '📓', '📝', '📄', '📑', '🧠', '💡', '⭐', '📌', '🔖', '🧪', '🧮', '💻', '🌐', '🔒', '📊', '📐', '🗂️', '🎯', '✅', '⚠️'];
 
 type Props = {
   title: string;
   folder: string;
   folders: string[];
+  icon: string;
   onMove: (folder: string) => void;
+  onRename: (title: string) => void;
+  onIcon: (icon: string) => void;
   onDelete: () => void;
 };
 
-/** The "…" menu on a library row: move to a folder (or a new one) and delete. */
-export default function LibraryRowMenu({ title, folder, folders, onMove, onDelete }: Props) {
+/** The "…" menu on a library row: rename, icon, move to a folder, delete. */
+export default function LibraryRowMenu({ title, folder, folders, icon, onMove, onRename, onIcon, onDelete }: Props) {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<'main' | 'move'>('main');
+  const [view, setView] = useState<'main' | 'move' | 'rename' | 'icon'>('main');
   const [draft, setDraft] = useState('');
   const ref = useRef<HTMLDivElement>(null);
 
@@ -27,22 +32,44 @@ export default function LibraryRowMenu({ title, folder, folders, onMove, onDelet
   }, [open]);
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const go = (v: typeof view, d = '') => { setView(v); setDraft(d); };
   const choose = (f: string) => { setOpen(false); if (f && f !== folder) onMove(f); };
 
   return (
     <div className="lb-menu-wrap" ref={ref} onClick={stop} onKeyDown={stop}>
       <button type="button" className="ls-menu-btn lb-menu-btn" aria-label={`Options for ${title}`} aria-expanded={open}
-        onClick={() => { setOpen(v => !v); setView('main'); setDraft(''); }}>
+        onClick={() => { setOpen(v => !v); go('main'); }}>
         <MoreHorizontal size={17} />
       </button>
       {open && (
         <div className="ls-menu lb-menu" role="menu">
-          {view === 'main' ? (
+          {view === 'main' && (
             <>
-              <button role="menuitem" onClick={() => setView('move')}><FolderInput size={14} /> Move to folder</button>
+              <button role="menuitem" onClick={() => go('rename', title)}><Pencil size={14} /> Rename</button>
+              <button role="menuitem" onClick={() => go('icon')}><Smile size={14} /> Change icon</button>
+              <button role="menuitem" onClick={() => go('move')}><FolderInput size={14} /> Move to folder</button>
+              <div className="lb-menu-sep" />
               <button role="menuitem" className="is-danger" onClick={() => { setOpen(false); onDelete(); }}><Trash2 size={14} /> Delete</button>
             </>
-          ) : (
+          )}
+          {view === 'rename' && (
+            <form className="lb-newfolder lb-rename" onSubmit={e => { e.preventDefault(); const v = draft.trim(); setOpen(false); if (v && v !== title) onRename(v); }}>
+              <input autoFocus dir="auto" value={draft} onChange={e => setDraft(e.target.value)} onFocus={e => e.currentTarget.select()} aria-label="New name" maxLength={160} />
+              <button type="submit" disabled={!draft.trim()}>Save</button>
+            </form>
+          )}
+          {view === 'icon' && (
+            <>
+              <div className="lb-menu-label">Icon for “{title}”</div>
+              <div className="lb-icons">
+                {ICONS.map(i => (
+                  <button key={i} type="button" className={i === icon ? 'is-on' : ''} aria-label={`Use ${i}`} onClick={() => { setOpen(false); onIcon(i); }}>{i}</button>
+                ))}
+              </div>
+              {icon && <button role="menuitem" className="lb-icon-reset" onClick={() => { setOpen(false); onIcon(''); }}>Use the default icon</button>}
+            </>
+          )}
+          {view === 'move' && (
             <>
               <div className="lb-menu-label">Move “{title}” to</div>
               <div className="lb-menu-list">

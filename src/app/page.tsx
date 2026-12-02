@@ -33,7 +33,9 @@ import ListsOverview, { type ListActions } from '@/components/tasks/ListsOvervie
 import CommandPalette, { type Command } from '@/components/CommandPalette';
 import AppLogo from '@/components/AppLogo';
 import LibraryRowMenu from '@/components/study/LibraryRowMenu';
-import { moveDocument, deleteDocument } from '@/lib/library/actions';
+import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags } from '@/lib/library/actions';
+import LibraryFolders from '@/components/study/LibraryFolders';
+import { pickAndSyncObsidianVault, syncNotesFromFileList } from '@/lib/obsidian/vault-sync';
 import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
 import dynamic from 'next/dynamic';
 
@@ -565,7 +567,14 @@ export default function Home() {
   const [libUndo, setLibUndo] = useState<{ note: ObsidianNoteSummary; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [libHidden, setLibHidden] = useState<string[]>([]);
   const [libToast, setLibToast] = useState('');
+  const [libSavedFolders, setLibSavedFolders] = useState<string[]>([]);
+  const [libBusy, setLibBusy] = useState('');
+  const [libDrag, setLibDrag] = useState(false);
+  const [libReload, setLibReload] = useState(0);
+  const libFileRef = useRef<HTMLInputElement>(null);
+  const libDirRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!libToast) return; const t = setTimeout(() => setLibToast(''), 3200); return () => clearTimeout(t); }, [libToast]);
+  useEffect(() => { if (session?.user?.id) setLibSavedFolders(loadSavedFolders(session.user.id)); }, [session?.user?.id]);
   const [libManage, setLibManage] = useState(false);
   const [hoveredHeatmapDay, setHoveredHeatmapDay] = useState<{ date: string; count: number; label: string } | null>(null);
 
@@ -1483,7 +1492,7 @@ export default function Home() {
         .finally(() => setVaultLoading(false));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, isListView, activeCatObj?.type, session?.user?.id, libManage]);
+  }, [activeTab, isListView, activeCatObj?.type, session?.user?.id, libManage, libReload]);
 
   // Study Streak Calculation
   const studyStreak = useMemo(() => {
@@ -2233,6 +2242,58 @@ export default function Home() {
     setLibHidden(h => h.filter(id => id !== libUndo.note.id));
     setLibUndo(null);
   };
+  const libUpload = async (files: File[]) => {
+    const uid = session?.user?.id; if (!uid || !files.length) return;
+    const folder = libFolder === 'all' ? 'Documents' : libFolder;
+    setLibBusy(`Uploading ${files.length === 1 ? files[0].name : files.length + ' files'}…`);
+    try {
+      const res = await uploadDocuments(files, { userId: uid, folder, existing: vaultNotes, onProgress: p => p.total > 1 && p.current && setLibBusy(`Uploading ${p.done + 1} of ${p.total}: ${p.current}`) });
+      setLibReload(n => n + 1);
+      setLibToast(res.failed.length ? `${res.added} uploaded. Couldn't upload ${res.failed.map(f => f.name).join(', ')}: ${res.failed[0].error}` : `${res.added === 1 ? 'Uploaded' : `Uploaded ${res.added} files`} to ${folder}`);
+    } finally { setLibBusy(''); }
+  };
+  const libSync = async (fileList?: FileList) => {
+    const uid = session?.user?.id; if (!uid) return;
+    if (!fileList && !(window as any).showDirectoryPicker) { libDirRef.current?.click(); return; }
+    setLibBusy('Syncing your vault…');
+    try {
+      const progress = (p: any) => p?.totalCount && setLibBusy(`Syncing ${p.uploadedCount || 0} of ${p.totalCount} notes…`);
+      if (fileList) await syncNotesFromFileList(fileList, uid, progress); else await pickAndSyncObsidianVault(uid, progress);
+      setLibReload(n => n + 1); setLibToast('Vault synced');
+    } catch (err: any) { if (err?.name !== 'AbortError') setLibToast(`Sync stopped: ${err?.message || 'try again'}`); }
+    finally { setLibBusy(''); }
+  };
+  const libCreateFolder = (name: string) => {
+    const uid = session?.user?.id; const f = cleanFolderName(name); if (!uid || !f) return;
+    const next = [...libSavedFolders, f]; setLibSavedFolders(next); saveFolders(uid, next); setLibFolder(f); setLibToast(`Folder “${f}” created. Upload or move documents into it.`);
+  };
+  const libRenameFolder = async (from: string, to: string) => {
+    const uid = session?.user?.id; const t = cleanFolderName(to); if (!uid || !t || t === from) return;
+    setLibBusy(`Renaming ${from}…`);
+    try {
+      await renameFolder(vaultNotes, from, t, uid);
+      const next = libSavedFolders.map(f => (f === from || f.startsWith(from + '/') ? t + f.slice(from.length) : f)); setLibSavedFolders(next); saveFolders(uid, next);
+      setVaultNotes(list => list.map(n => { const f = n.folder || 'Root'; return f === from || f.startsWith(from + '/') ? { ...n, folder: t + f.slice(from.length) } : n; }));
+      if (libFolder === from) setLibFolder(t);
+      setLibToast(`Renamed to ${t}`);
+    } catch (err: any) { setLibToast(`Couldn't rename: ${err?.message || 'try again'}`); setLibReload(n => n + 1); }
+    finally { setLibBusy(''); }
+  };
+  const libRemoveFolder = (name: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const next = libSavedFolders.filter(f => f !== name); setLibSavedFolders(next); saveFolders(uid, next); if (libFolder === name) setLibFolder('all');
+  };
+  const libRename = async (n: ObsidianNoteSummary, title: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.title; setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, title } : x));
+    try { await renameDocument(n, title, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, title: before } : x)); setLibToast(`Couldn't rename: ${err?.message || 'try again'}`); }
+  };
+  const libSetIcon = async (n: ObsidianNoteSummary, icon: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.tags; const tags = [...visibleTags(n), ...(icon ? [`icon:${icon}`] : [])];
+    setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags } : x));
+    try { await setDocumentIcon(n, icon, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags: before } : x)); setLibToast(`Couldn't change the icon: ${err?.message || 'try again'}`); }
+  };
   const vsIsPdf = (n: { tags?: string[]; relativePath?: string }) => !!(n.tags?.includes('pdf') || n.relativePath?.toLowerCase().endsWith('.pdf'));
   const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); handleSelectNote(n); };
   const vsCatName = (id?: string) => categories.find(c => c.id === id)?.name || '';
@@ -2715,21 +2776,28 @@ export default function Home() {
           studyReader || (() => {
             const q = libQuery.trim().toLowerCase();
             const visible = vaultNotes.filter(n => !libHidden.includes(n.id));
-            const folders = Array.from(new Set(visible.map(n => n.folder || 'Root'))).sort((a, b) => a.localeCompare(b));
+            const folders = Array.from(new Set([...visible.map(n => n.folder || 'Root'), ...libSavedFolders])).sort((a, b) => a.localeCompare(b));
             const rows = [...visible]
               .filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)
               .filter(n => libFilter === 'all' || (libFilter === 'pdf' ? vsIsPdf(n) : !vsIsPdf(n)))
               .filter(n => !q || n.title.toLowerCase().includes(q) || (n.folder || '').toLowerCase().includes(q) || (n.tags || []).some(tg => tg.toLowerCase().includes(q)))
               .sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0));
             return (
-              <div className="vs-page">
+              <div className="vs-page lb-page"
+                onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setLibDrag(true); } }}
+                onDragLeave={e => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) setLibDrag(false); }}
+                onDrop={e => { e.preventDefault(); setLibDrag(false); libUpload(Array.from(e.dataTransfer.files)); }}>
+                {libDrag && <div className="lb-drop" aria-hidden><div>Drop PDFs to upload to <b>{libFolder === 'all' ? 'Documents' : libFolder}</b></div></div>}
                 <header className="vs-head">
                   <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p></div>
-                  <button className={`vs-btn ${libManage ? '' : 'is-primary'}`} onClick={() => setLibManage(v => !v)}>{libManage ? 'Done' : <><Plus size={14} /> Upload or sync</>}</button>
+                  <div className="lb-head-actions">
+                    <button className="vs-btn" onClick={() => libSync()} disabled={!!libBusy} title="Bring in the Markdown notes from an Obsidian vault folder on this device">Sync vault folder</button>
+                    <button className="vs-btn is-primary" onClick={() => libFileRef.current?.click()} disabled={!!libBusy}><Plus size={14} /> Upload PDF{libFolder !== 'all' ? <span className="lb-upload-to"> to {libFolder}</span> : ''}</button>
+                  </div>
+                  <input ref={libFileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; libUpload(f); }} />
+                  <input ref={libDirRef} type="file" hidden multiple {...({ webkitdirectory: '', directory: '' } as any)} onChange={e => { const fl = e.target.files; if (fl && fl.length) libSync(fl); e.target.value = ''; }} />
                 </header>
-                {libManage ? (
-                  <div className="vs-panel vs-explorer"><NoteExplorer userId={session?.user?.id} onSelectNote={(n) => { setShowQuizSession(false); handleSelectNote(n); }} isDark={isDark} /></div>
-                ) : (
+                {false ? null : (
                   <>
                     <div className="vs-toolbar">
                       <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder="Search by name, folder or tag" aria-label="Search library" /></div>
@@ -2737,27 +2805,22 @@ export default function Home() {
                         {(['all', 'pdf', 'note'] as const).map(f => <button key={f} role="tab" aria-selected={libFilter === f} className={libFilter === f ? 'is-on' : ''} onClick={() => setLibFilter(f)}>{f === 'all' ? 'All' : f === 'pdf' ? 'PDFs' : 'Notes'}</button>)}
                       </div>
                     </div>
-                    {folders.length > 1 && (
-                      <div className="lb-folders" role="tablist" aria-label="Folders">
-                        <button role="tab" aria-selected={libFolder === 'all'} className={libFolder === 'all' ? 'is-on' : ''} onClick={() => setLibFolder('all')}>All folders <small>{visible.length}</small></button>
-                        {folders.map(f => (
-                          <button key={f} role="tab" aria-selected={libFolder === f} className={libFolder === f ? 'is-on' : ''} onClick={() => setLibFolder(f)}>{f} <small>{visible.filter(n => (n.folder || 'Root') === f).length}</small></button>
-                        ))}
-                      </div>
-                    )}
+                    <LibraryFolders total={visible.length} active={libFolder} onSelect={setLibFolder}
+                      folders={folders.map(f => ({ name: f, count: visible.filter(n => (n.folder || 'Root') === f).length }))}
+                      onCreate={libCreateFolder} onRename={libRenameFolder} onRemove={libRemoveFolder} />
                     <div className="vs-table" role="table">
                       <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span><span aria-hidden /></div>
                       {vaultLoading && !vaultNotes.length ? Array.from({ length: 5 }).map((_, k) => <div key={k} className="vs-tr vs-skel" role="row"><span /><span /><span /><span /></div>) :
                         rows.length ? rows.map(n => (
                           <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={() => vsOpen(n, 'library')} onKeyDown={e => { if (e.key === 'Enter') vsOpen(n, 'library'); }}>
-                            <span className="vs-name"><span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span><b>{n.title.replace(/\.pdf$/i, '')}</b>
+                            <span className="vs-name">{docIcon(n) ? <span className="lb-emoji" aria-hidden>{docIcon(n)}</span> : <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>
                               <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }}>Quiz</button></span>
                             <span className="vs-muted">{n.folder || '—'}</span>
                             <span className="vs-num vs-muted">{n.wordCount ? n.wordCount.toLocaleString() : '—'}</span>
                             <span className="vs-num vs-muted">{n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</span>
-                            <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} onMove={f => libMove(n, f)} onDelete={() => setLibConfirm(n)} />
+                            <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} icon={docIcon(n)} onMove={f => libMove(n, f)} onRename={t => libRename(n, t)} onIcon={i => libSetIcon(n, i)} onDelete={() => setLibConfirm(n)} />
                           </div>
-                        )) : <div className="vs-empty">{vaultNotes.length ? 'Nothing matches that search.' : <>No documents yet. <button onClick={() => setLibManage(true)}>Upload a PDF or sync your vault</button>.</>}</div>}
+                        )) : <div className="vs-empty">{vaultNotes.length ? (libFolder !== 'all' && !libQuery ? <>This folder is empty. Drop PDFs here, <button onClick={() => libFileRef.current?.click()}>upload</button>, or move documents in from their “…” menu.</> : 'Nothing matches that search.') : <>No documents yet. Drop PDFs anywhere on this page or <button onClick={() => libFileRef.current?.click()}>upload a PDF</button>.</>}</div>}
                     </div>
                   </>
                 )}
@@ -2773,9 +2836,9 @@ export default function Home() {
                     </div>
                   </div>
                 )}
-                {(libUndo || libToast) && (
+                {(libUndo || libToast || libBusy) && (
                   <div className="lb-toast" role="status">
-                    {libUndo ? <><span>Deleted “{libUndo.note.title.replace(/\.pdf$/i, '')}”</span><button onClick={libUndoDelete}>Undo</button></> : <span>{libToast}</span>}
+                    {libBusy ? <><span className="lb-spin" aria-hidden /><span>{libBusy}</span></> : libUndo ? <><span>Deleted “{libUndo.note.title.replace(/\.pdf$/i, '')}”</span><button onClick={libUndoDelete}>Undo</button></> : <span>{libToast}</span>}
                   </div>
                 )}
               </div>
