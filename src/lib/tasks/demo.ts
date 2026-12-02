@@ -90,6 +90,23 @@ export function installDemoBackend() {
       const q = decodeURIComponent(url.split('q=')[1] || '').toLowerCase();
       return json({ results: DEMO_NOTES.filter(n => n.title.toLowerCase().includes(q)).map(note => ({ note })) });
     }
+    if (url.startsWith('/api/study/tools')) {
+      const body = JSON.parse(String(init?.body || '{}'));
+      await new Promise(r => setTimeout(r, 500));
+      if (body.action === 'tts') return new Response(JSON.stringify({ success: false, message: 'No voice in the demo' }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+      if (body.action === 'flashcards') return json({ success: true, deck: { title: body.title, cards: [
+        { front: 'What is a firewall?', back: 'A device or program that filters network traffic using rules, allowing or blocking connections.', page: 1 },
+        { front: 'Name two internal threats.', back: 'Current or former employees misusing access, and human error such as sending data to the wrong person.', page: 1 },
+        { front: 'What does a /24 network give you?', back: '256 addresses, 254 of them usable for hosts.', page: 1 },
+      ] } });
+      if (body.action === 'video') return json({ success: true, video: { title: 'Protecting a company network', isArabic: false, slides: [
+        { kind: 'title', heading: 'Why companies get hacked', points: ['And the three walls that stop it'], narration: 'Every company holds data someone wants. Let us see where the danger comes from, and how to stop it.' },
+        { kind: 'points', heading: 'Threats from the inside', points: ['Staff with too much access', 'Former staff with open accounts', 'Honest mistakes'], narration: 'Many attacks start inside: people with more access than they need, old accounts nobody closed, and simple mistakes.' },
+        { kind: 'number', big: '254', label: 'usable hosts in a /24 network', narration: 'A slash twenty-four network has two hundred fifty six addresses, but only two hundred fifty four can be used by devices.' },
+        { kind: 'compare', heading: 'Firewall vs proxy', left: { title: 'Firewall', points: ['Filters by rules', 'Allows or blocks'] }, right: { title: 'Proxy', points: ['Speaks for you', 'Hides your address'] }, narration: 'A firewall decides what may pass. A proxy goes out to the internet on your behalf.' },
+        { kind: 'quote', big: 'Security is a process, not a product.', heading: 'Remember', narration: 'And remember: security is not something you buy once. It is a process you keep doing.' },
+      ] } });
+    }
     if (url.startsWith('/api/study/quiz')) {
       const body = JSON.parse(String(init?.body || '{}'));
       await new Promise(r => setTimeout(r, 600));

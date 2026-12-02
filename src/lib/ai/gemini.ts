@@ -19,7 +19,7 @@ import type {
   QuestionType
 } from '@/types/quiz';
 
-import { quizSystem, QUIZ_SCHEMA, summarySystem, askSystem, hintSystem, gradeSystem, balanceAnswerPositions } from './prompts';
+import { flashcardSystem, videoScriptSystem, quizSystem, QUIZ_SCHEMA, summarySystem, askSystem, hintSystem, gradeSystem, balanceAnswerPositions } from './prompts';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -639,5 +639,56 @@ ${targetText}`;
         message: pingErr.message || 'Failed to connect to Google Gemini API.'
       };
     }
+  }
+
+  /** Flashcards from the student's material (optionally a page range, optionally the PDF itself). */
+  static async generateFlashcards(o: { apiKey: string; model?: string; title: string; text: string; pdfBase64?: string; count: number; custom?: string; language?: string; pages?: { from: number; to: number } }) {
+    const isArabic = o.language === 'ar' || /[\u0600-\u06FF]/.test((o.text || '').slice(0, 600));
+    const system = flashcardSystem({ isArabic, count: Math.min(60, Math.max(3, o.count || 15)), custom: o.custom, pages: o.pages });
+    const prompt = `Document: "${o.title}"\n\n${o.text?.trim() ? o.text : 'The document is the attached PDF. Write the cards in its language.'}`;
+    const raw = await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', prompt, system, true, 0.4, o.pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: o.pdfBase64 } }] : []);
+    const parsed = extractJsonFromText<{ title?: string; cards?: { front?: string; back?: string; page?: number | null }[] }>(raw);
+    const cards = (parsed?.cards || []).filter(c => c?.front && c?.back).map(c => ({ front: String(c.front).trim(), back: String(c.back).trim(), page: Number(c.page) > 0 ? Number(c.page) : undefined }));
+    if (!cards.length) { const err: CustomHttpError = new Error('MALFORMED_OUTPUT: no flashcards came back.'); err.statusCode = 502; throw err; }
+    return { title: parsed?.title || o.title, cards };
+  }
+
+  /** Slides + narration for a short explainer video of the material. */
+  static async generateVideoScript(o: { apiKey: string; model?: string; title: string; text: string; pdfBase64?: string; slides: number; custom?: string; language?: string; pages?: { from: number; to: number } }) {
+    const isArabic = o.language === 'ar' || (o.language !== 'en' && /[\u0600-\u06FF]/.test((o.text || '').slice(0, 600)));
+    const system = videoScriptSystem({ isArabic, slides: Math.min(14, Math.max(4, o.slides || 8)), custom: o.custom, pages: o.pages });
+    const langLine = o.language === 'en' ? 'Write the slides and narration in English.' : o.language === 'ar' ? 'Write the slides and narration in Arabic.' : '';
+    const prompt = `Document: "${o.title}"\n${langLine}\n\n${o.text?.trim() ? o.text : 'The document is the attached PDF.'}`;
+    const raw = await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', prompt, system, true, 0.5, o.pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: o.pdfBase64 } }] : []);
+    const parsed = extractJsonFromText<{ title?: string; slides?: any[] }>(raw);
+    const slides = (parsed?.slides || []).filter(x => x && (x.heading || x.big || x.points?.length) && x.narration);
+    if (!slides.length) { const err: CustomHttpError = new Error('MALFORMED_OUTPUT: no slides came back.'); err.statusCode = 502; throw err; }
+    return { title: parsed?.title || o.title, slides, isArabic };
+  }
+
+  /** Narration audio for one slide: raw 16-bit PCM (24 kHz mono), base64. */
+  static async synthesizeSpeech(o: { apiKey: string; text: string; voice?: string; style?: string }): Promise<{ pcmBase64: string; sampleRate: number }> {
+    const models = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+    let lastErr = '';
+    for (const m of models) {
+      const res = await fetch(`${GEMINI_API_BASE}/${m}:generateContent?key=${encodeURIComponent(o.apiKey)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: `${o.style || 'Read this like a warm, clear teacher explaining to a student, at a natural pace'}:\n${o.text}` }] }],
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: o.voice || 'Charon' } } } },
+        }),
+      });
+      if (res.ok) {
+        const data: any = await res.json();
+        const part = (data?.candidates?.[0]?.content?.parts || []).find((p: any) => p.inlineData?.data || p.inline_data?.data);
+        const inline = part?.inlineData || part?.inline_data;
+        if (inline?.data) {
+          const rate = Number(/rate=(\d+)/.exec(inline.mimeType || inline.mime_type || '')?.[1]) || 24000;
+          return { pcmBase64: inline.data, sampleRate: rate };
+        }
+        lastErr = 'no audio in the reply';
+      } else lastErr = `${m}: HTTP ${res.status}`;
+    }
+    const err: CustomHttpError = new Error(`TTS_FAILED: ${lastErr}`); err.statusCode = 502; throw err;
   }
 }

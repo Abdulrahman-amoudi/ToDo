@@ -50,7 +50,7 @@ const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
     </div>
   ),
 });
-const QuizSession = dynamic(() => import('@/components/study/QuizSession'), {
+const StudyPanel = dynamic(() => import('@/components/study/StudyPanel'), {
   ssr: false,
   loading: () => (
     <div className="flex-1 flex items-center justify-center p-8 text-zinc-400 font-mono text-sm animate-pulse">
@@ -2200,7 +2200,7 @@ export default function Home() {
             <NoteViewer note={selectedNote} isDark={isDark} isLoading={isFetchingNote} hideTopHeader={true} apiKey={geminiApiKey} triggerMascot={triggerMascot} onUpdateNote={handleUpdateNote} mascotShape={mascotShape} mascotColor={mascotColor} />
           </div>)}
           <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0`}>
-            <QuizSession note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
+            <StudyPanel note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
           </div>
         </div>
       </div>
@@ -3042,7 +3042,7 @@ export default function Home() {
 
                       {/* Right Pane: AI Interactive Quiz (42% width on desktop) */}
                       <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0 bg-[var(--theme-surface-subtle)]`}>
-                        <QuizSession
+                        <StudyPanel
                           note={selectedNote}
                           apiKey={geminiApiKey}
                           isDark={isDark}

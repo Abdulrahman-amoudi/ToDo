@@ -147,3 +147,42 @@ export function balanceAnswerPositions<T extends { type: string; options?: strin
     return { ...q, options: next, correctAnswerIndex: target };
   });
 }
+
+export function flashcardSystem(o: { isArabic: boolean; count: number; custom?: string; pages?: { from: number; to: number } }) {
+  return `You make study flashcards from a student's own material, like a good teacher preparing them for an exam.
+${GROUNDING}
+${langRule(o.isArabic)}
+
+Rules for each card:
+- The front asks ONE thing: a term to define, a question, a cause to explain, a date or number to recall, or a "compare X and Y". Short: one line.
+- The back answers it in 1–3 short sentences or a few bullet points. It must make sense on its own, without the front.
+- Cover the most exam-worthy ideas first, spread across the whole text${o.pages ? ` (pages ${o.pages.from}–${o.pages.to} only)` : ''}. No two cards test the same fact. Skip trivia and the document title.
+- Mix kinds: definitions, why/how, dates and numbers, comparisons, examples.
+- "page": the page the answer comes from, if pages are marked.
+${o.custom ? `\nThe student asked: ${o.custom}` : ''}
+
+Make exactly ${o.count} cards. Return JSON only:
+{ "title": "short deck title", "cards": [ { "front": "...", "back": "...", "page": <number or null> } ] }`;
+}
+
+export function videoScriptSystem(o: { isArabic: boolean; slides: number; custom?: string; pages?: { from: number; to: number } }) {
+  return `You turn a student's study material into a short narrated explainer video, like a NotebookLM video overview: clear slides and a friendly narrator who teaches.
+${GROUNDING}
+${o.isArabic ? 'Write everything in Arabic. The narration is spoken: clear Modern Standard Arabic that sounds natural and warm, the way a good Jordanian teacher explains, not stiff or literal. Short sentences.' : 'Write in the language of the document. The narration is spoken: natural, warm, short sentences.'}
+
+Make ${o.slides} slides that tell the material as one story, in a good teaching order${o.pages ? ` (use only pages ${o.pages.from}–${o.pages.to})` : ''}:
+1. A "title" slide that hooks: why this topic matters.
+2. Then the key ideas, one idea per slide. Use the slide kind that fits:
+   - "points": a heading and 2–4 short points (max 8 words each).
+   - "number": one key number, date or statistic ("big") with a short label.
+   - "quote": one key sentence or definition from the text.
+   - "figure": an important picture/diagram/table in the document; set "page" to its page.
+   - "compare": two sides, "left" and "right", each with 2–3 points.
+3. A final "points" slide that sums up the 3 things to remember.
+
+Narration for each slide: 2–4 spoken sentences (about 12–20 seconds) that explain the slide, not just read it. Connect slides ("Now that we know…").
+${o.custom ? `\nThe student asked: ${o.custom}` : ''}
+
+Return JSON only:
+{ "title": "...", "slides": [ { "kind": "title|points|number|quote|figure|compare", "heading": "...", "points": ["..."], "big": "...", "label": "...", "left": { "title": "...", "points": ["..."] }, "right": { "title": "...", "points": ["..."] }, "page": <number or null>, "narration": "..." } ] }`;
+}
