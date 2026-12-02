@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import BloubMascot from '@/components/BloubMascot';
 import { 
@@ -482,9 +482,9 @@ export default function Home() {
   // Settings
   const [bgTheme, setBgTheme] = useState(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('vibe_bgTheme') || localStorage.getItem('guest_bgTheme') || 'bg-[#F3EEE3]';
+      return localStorage.getItem('vibe_bgTheme') || localStorage.getItem('guest_bgTheme') || 'bg-[#080d2a]';
     }
-    return 'bg-[#F3EEE3]';
+    return 'bg-[#080d2a]';
   });
   const [catSettings, setCatSettings] = useState<Record<string, {shape: string, color: string, expression?: string}>>(() => {
     if (typeof window !== 'undefined') {
@@ -741,7 +741,7 @@ export default function Home() {
 
     // 1. Remote Supabase metadata is the single source of truth across devices
     // Check remote first, fallback to user-scoped localStorage, fallback to initial default
-    let effectiveTheme = meta.bgTheme || localStorage.getItem(prefKey('bgTheme')) || 'bg-[#F3EEE3]';
+    let effectiveTheme = meta.bgTheme || localStorage.getItem(prefKey('bgTheme')) || 'bg-[#080d2a]';
     // One-time switch to the 2026 Paper Notebook redesign (users can pick any old theme again in Settings)
     try {
       // One-time move to the new default model; a choice made after this is kept.
@@ -750,7 +750,7 @@ export default function Home() {
         localStorage.setItem('vt_model_38_v1', '1');
       }
       if (!localStorage.getItem('vt_paper_redesign_v1')) {
-        effectiveTheme = 'bg-[#F3EEE3]';
+        if (!meta.bgTheme) effectiveTheme = 'bg-[#080d2a]'; // new here: Dark Blue + Simple by default
         localStorage.setItem('vt_paper_redesign_v1', '1');
       }
     } catch {}
@@ -1845,7 +1845,7 @@ export default function Home() {
 
           {/* Feedback Error Alert */}
           {authError && (
-            <div className="w-full mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs flex items-center gap-2 text-left animate-in fade-in duration-150">
+            <div role="alert" className="auth-error w-full mb-4 px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2 text-left animate-in fade-in duration-150">
               <AlertCircle size={15} className="shrink-0" />
               <span className="leading-snug">{authError}</span>
             </div>
@@ -1932,49 +1932,42 @@ export default function Home() {
           ) : (
             /* Step 2: Segmented PIN Verification Form */
             <form onSubmit={handleVerifyOtp} className="w-full space-y-4 animate-in fade-in zoom-in-95 duration-200">
-              {/* Segmented PIN Code Display (Supports 6 to 8 Digits) */}
+              {/* 8-digit code: fixed boxes in two groups of four, so nothing jumps while typing or pasting */}
               <div className="relative flex justify-center py-1">
                 <input
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={8}
+                  maxLength={12}
                   autoFocus
                   value={authOtpCode}
                   onChange={(e) => {
                     const clean = e.target.value.replace(/[^0-9]/g, '').slice(0, 8);
                     setAuthOtpCode(clean);
                     if (otpDebounceRef.current) clearTimeout(otpDebounceRef.current);
-                    if (clean.length === 6) {
-                      otpDebounceRef.current = setTimeout(() => {
-                        verifyWithFallback(clean);
-                      }, 400);
-                    } else if (clean.length === 8) {
-                      verifyWithFallback(clean);
-                    }
+                    if (clean.length === 8) verifyWithFallback(clean);
+                  }}
+                  onPaste={(e) => {
+                    const clean = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 8);
+                    if (!clean) return;
+                    e.preventDefault();
+                    setAuthOtpCode(clean);
+                    if (clean.length === 8) verifyWithFallback(clean);
                   }}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
-                  aria-label="verification code"
+                  aria-label="8-digit verification code"
                 />
-
-                {/* Individual Segmented Digit Cells (Smoothly adapts 6 or 8 cells) */}
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  {Array.from({ length: authOtpCode.length > 6 ? 8 : 6 }).map((_, idx) => {
+                <div className="otp-cells" aria-hidden>
+                  {Array.from({ length: 8 }).map((_, idx) => {
                     const digit = authOtpCode[idx];
                     const isCurrent = idx === authOtpCode.length;
                     return (
-                      <div
-                        key={idx}
-                        className={`${authOtpCode.length > 6 ? 'w-8 h-12 sm:w-10 sm:h-13 text-lg sm:text-xl' : 'w-10 h-13 sm:w-11 sm:h-14 text-xl sm:text-2xl'} rounded-xl border flex items-center justify-center font-mono font-bold transition-all ${
-                          digit 
-                            ? 'bg-slate-50 border-slate-300 text-slate-900 shadow-sm' 
-                            : isCurrent 
-                            ? 'bg-indigo-50/60 border-indigo-600 ring-2 ring-indigo-600/20 text-indigo-950' 
-                            : 'bg-slate-50/40 border-slate-200 text-slate-300'
-                        }`}
-                      >
-                        {digit || (isCurrent ? <span className="w-0.5 h-5 bg-indigo-600 animate-pulse rounded-full" /> : '·')}
-                      </div>
+                      <Fragment key={idx}>
+                        {idx === 4 && <span className="otp-sep" />}
+                        <div className={`otp-cell ${digit ? 'is-filled' : isCurrent ? 'is-current' : ''}`}>
+                          {digit || (isCurrent ? <span className="otp-caret" /> : '')}
+                        </div>
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -1983,7 +1976,7 @@ export default function Home() {
               {/* Direct Magic Link Helper Note */}
               <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 pt-0.5">
                 <ExternalLink size={13} className="text-indigo-600 shrink-0" />
-                <span>Or click the direct sign-in link inside your email</span>
+                <span>Or use the sign-in link in the email</span>
               </div>
 
               {/* Remember this device toggle */}
@@ -2016,7 +2009,7 @@ export default function Home() {
               {/* Primary Verify Button */}
               <button
                 type="submit"
-                disabled={authLoading || authOtpCode.length < 6}
+                disabled={authLoading || authOtpCode.length < 8}
                 className="pn-stamp w-full py-3.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-sm transition-all duration-150 active:scale-[0.98] flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <ShieldCheck size={16} />
@@ -2042,7 +2035,7 @@ export default function Home() {
                   type="button"
                   disabled={authCooldown > 0 || authLoading}
                   onClick={() => handleSendOtp()}
-                  className="text-indigo-600 hover:text-indigo-700 hover:underline disabled:opacity-40 disabled:no-underline transition-colors font-medium"
+                  className="auth-resend hover:underline disabled:no-underline transition-colors font-medium"
                 >
                   {authCooldown > 0 ? `Resend in ${authCooldown}s` : 'Resend code'}
                 </button>

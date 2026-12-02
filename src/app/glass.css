@@ -662,3 +662,20 @@ html[data-theme] .lb-menu .lb-icons button{display:grid;place-items:center;width
 [dir="rtl"] .vo-playhint{transform:translateX(50%)}
 .vo-playhint svg{width:2.6cqw;height:2.6cqw;margin-inline-start:.3cqw}
 .vo-count{font-size:1.5cqw}
+
+/* Login code (8 digits) */
+.otp-cells{display:flex;align-items:center;gap:6px;direction:ltr}
+.otp-cell{width:38px;height:50px;flex:none;border-radius:10px;border:1px solid #d6d3cd;background:#faf9f6;display:grid;place-items:center;font:700 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1c1b19;font-variant-numeric:tabular-nums;transition:border-color .12s,box-shadow .12s}
+.otp-cell.is-filled{background:#fff;border-color:#a8a39a}
+.otp-cell.is-current{border-color:#3b5bd9;box-shadow:0 0 0 3px rgba(59,91,217,.18)}
+.otp-sep{width:10px;height:2px;border-radius:2px;background:#c9c5bd;flex:none}
+.otp-caret{width:2px;height:22px;border-radius:2px;background:#3b5bd9;animation:otp-blink 1s steps(2,start) infinite}
+@keyframes otp-blink{to{visibility:hidden}}
+@media (max-width:400px){.otp-cells{gap:4px}.otp-cell{width:32px;height:44px;font-size:19px}.otp-sep{width:6px}}
+html.dark .otp-cell{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.14);color:#f2f0ea}
+html.dark .otp-cell.is-filled{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28)}
+html.dark .otp-sep{background:rgba(255,255,255,.22)}
+.auth-error{background:#fdecec;border:1px solid #f3c2c2;color:#a8271f}
+html.dark .auth-error{background:rgba(220,60,50,.12);border-color:rgba(240,110,100,.35);color:#ffb4ad}
+.auth-resend{color:#3b5bd9}.auth-resend:disabled{color:#8a8f9c;cursor:default}
+html.dark .auth-resend{color:#9db4ff}html.dark .auth-resend:disabled{color:rgba(255,255,255,.45)}
