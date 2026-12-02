@@ -32,6 +32,15 @@ export const DEMO_NOTES = [
   { id: 'n5', title: 'History (long)', relativePath: 'Uni/History.md', folder: 'Uni', tags: [], wordCount: 15094, lastModifiedMs: Date.now() - 4 * day },
   { id: 'n4', title: 'Reading list', relativePath: 'Personal/Reading list.md', folder: 'Personal', tags: [], wordCount: 160, lastModifiedMs: Date.now() - 9 * day },
 ];
+// Demo-only library edits (delete / move), kept across reloads.
+const LIB_KEY = 'vt_demo_library_v1';
+type LibEdits = { removed: string[]; folders: Record<string, string> };
+const readLib = (): LibEdits => { try { return { removed: [], folders: {}, ...JSON.parse(localStorage.getItem(LIB_KEY) || '{}') }; } catch { return { removed: [], folders: {} }; } };
+export const demoLibrary = {
+  notes() { const e = readLib(); return DEMO_NOTES.filter(n => !e.removed.includes(n.id)).map(n => e.folders[n.id] ? { ...n, folder: e.folders[n.id] } : n); },
+  remove(id: string) { const e = readLib(); e.removed.push(id); localStorage.setItem(LIB_KEY, JSON.stringify(e)); },
+  move(id: string, folder: string) { const e = readLib(); e.folders[id] = folder; localStorage.setItem(LIB_KEY, JSON.stringify(e)); },
+};
 const LONG = Array.from({ length: 300 }, (_, i) => `## Section ${i + 1}\n\nThe **treaty** of year ${1800 + i} changed trade routes across the region. See [[OSI model]] and #history notes.\n\n- point one about ${i}\n- point two with \`code\`\n1. first\n2. second\n\n> [!TIP] Remember the dates.\n\nالمعاهدة غيّرت طرق التجارة في المنطقة كلها، وكان لها أثر كبير على الاقتصاد.`).join('\n\n');
 const DEMO_BODIES: Record<string, string> = {
   n5: '# History\n\n' + LONG,
@@ -52,7 +61,7 @@ export function installDemoBackend() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (url.startsWith('/api/obsidian/notes')) return json({ notes: DEMO_NOTES });
+    if (url.startsWith('/api/obsidian/notes')) return json({ notes: demoLibrary.notes() });
     if (url.startsWith('/api/obsidian/read')) {
       const { notePath } = JSON.parse(String(init?.body || '{}'));
       const n = DEMO_NOTES.find(d => d.relativePath === notePath) || DEMO_NOTES[0];

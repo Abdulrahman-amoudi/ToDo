@@ -14,6 +14,7 @@ import { createClient } from '@/lib/supabase/client';
 import { updateFrontmatterField } from '@/lib/obsidian/parser';
 import { recordMutation, markMutationSynced, markMutationFailed } from '@/lib/storage/offline-wal';
 import { getCachedPdfBlob, cachePdfBlob } from '@/lib/pdf/pdf-cache';
+import { highlightGeometry } from '@/lib/pdf/highlight-geometry';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; // copied from node_modules by scripts/copy-pdfjs.mjs
 
@@ -741,7 +742,7 @@ export default function PdfNotebookViewer({
             const containerRect = overlayRef.current.getBoundingClientRect();
 
             // 1. Collect only valid trimmed text sub-ranges inside actual textLayer spans
-            const rawRects: { left: number; top: number; width: number; height: number; right: number; bottom: number }[] = [];
+            const rawRects: { left: number; top: number; width: number; height: number; right: number; bottom: number; fontPx?: number }[] = [];
             const textNodes: Text[] = [];
             const root = range.commonAncestorContainer;
 
@@ -788,6 +789,7 @@ export default function PdfNotebookViewer({
             for (const textNode of textNodes) {
               const parentSpan = textNode.parentElement?.closest('span');
               const spanBounding = parentSpan ? parentSpan.getBoundingClientRect() : null;
+              const spanFontPx = parentSpan ? parseFloat(getComputedStyle(parentSpan).fontSize) || 0 : 0;
 
               const fullContent = textNode.textContent || '';
               const nodeLength = fullContent.length;
@@ -835,7 +837,8 @@ export default function PdfNotebookViewer({
                       width: clampedWidth,
                       height: r.height,
                       right: clampedRight,
-                      bottom: r.bottom
+                      bottom: r.bottom,
+                      fontPx: spanFontPx
                     });
                   }
                 } catch (e) {
@@ -861,18 +864,20 @@ export default function PdfNotebookViewer({
 
             if (rawRects.length === 0) return;
 
-            // 2. Mathematically compress vertical height (45% of raw font bounding box, capped at 16px at 1.0 zoom)
+            // 2. Fit the band to the glyphs: about 1.2x the font size, centred on the line box.
+            //    pdf.js line boxes are often taller than the letters (Arabic especially), so cap
+            //    by font size, but never make the band taller than the line itself.
             const processedRects = rawRects.map(rect => {
-              const compHeight = Math.min(rect.height * 0.45, 16 * zoomLevel);
-              const compTop = rect.top + (rect.height - compHeight) * 0.65;
-
+              const target = rect.fontPx ? rect.fontPx * 1.2 : rect.height * 0.92;
+              const bandH = Math.min(rect.height, Math.max(target, 4));
+              const bandTop = rect.top + (rect.height - bandH) / 2;
               return {
                 left: (rect.left - containerRect.left) / zoomLevel,
-                top: (compTop - containerRect.top) / zoomLevel,
+                top: (bandTop - containerRect.top) / zoomLevel,
                 width: rect.width / zoomLevel,
-                height: compHeight / zoomLevel,
+                height: bandH / zoomLevel,
                 right: (rect.right - containerRect.left) / zoomLevel,
-                bottom: (compTop + compHeight - containerRect.top) / zoomLevel,
+                bottom: (bandTop + bandH - containerRect.top) / zoomLevel,
               };
             });
 
@@ -913,6 +918,8 @@ export default function PdfNotebookViewer({
             const newAnns = mergedRects.map((r, i) => ({
               id: Date.now() + i,
               type: 'highlight',
+              kind: 'text',
+              v: 2,
               startX: r.left,
               startY: r.top,
               w: r.width,
@@ -1141,6 +1148,8 @@ export default function PdfNotebookViewer({
                       const newAnn = {
                         id: Date.now(),
                         type: 'highlight',
+                        kind: 'box',
+                        v: 2,
                         startX: Math.min(highlightStart.x, highlightCurrent.x),
                         startY: Math.min(highlightStart.y, highlightCurrent.y),
                         w: Math.abs(highlightCurrent.x - highlightStart.x),
@@ -1157,11 +1166,15 @@ export default function PdfNotebookViewer({
                       // setPdfTool('cursor');
                     }
                   }} style={{ cursor: pdfTool === 'text' ? 'text' : pdfTool === 'highlight' ? 'crosshair' : pdfTool === 'eraser' ? 'crosshair' : 'default' }}>
-              <div className="absolute inset-0 z-20" style={{ pointerEvents: (pdfTool === "eraser" || (pdfTool === "highlight" && highlightMode === "box") || pdfTool === "text") ? "auto" : "none" }}>
+              <div className="absolute inset-0 z-20" style={{ mixBlendMode: 'multiply', pointerEvents: (pdfTool === "eraser" || (pdfTool === "highlight" && highlightMode === "box") || pdfTool === "text") ? "auto" : "none" }}>
                 {highlightStart && highlightCurrent && (
                   <div 
-                    className="absolute border-2 border-yellow-400 bg-yellow-400/20"
+                    className="absolute"
                     style={{
+                      backgroundColor: highlightColor + '80',
+                      outline: '1px dashed rgba(0,0,0,0.35)',
+                      borderRadius: '4px',
+                      mixBlendMode: 'multiply',
                       left: Math.min(highlightStart.x, highlightCurrent.x) * zoomLevel,
                       top: Math.min(highlightStart.y, highlightCurrent.y) * zoomLevel,
                       width: Math.abs(highlightCurrent.x - highlightStart.x) * zoomLevel,
@@ -1171,15 +1184,12 @@ export default function PdfNotebookViewer({
                 )}
                 {(annotations[pageNumber] || []).map(ann => {
                   if (ann.type === 'highlight') {
-                    const w = Math.abs(ann.w) * zoomLevel;
-                    const rawH = Math.abs(ann.h);
-                    // Slim height normalization:
-                    // Compresses bloated font boxes (>18px unscaled) down to ~45% and shifts down to text baseline
-                    const slimH = rawH > 18 ? Math.max(13, rawH * 0.45) : rawH;
-                    const shiftY = (rawH - slimH) * 0.65;
-                    const h = slimH * zoomLevel;
-                    const left = ann.startX * zoomLevel;
-                    const top = (ann.startY + shiftY) * zoomLevel;
+                    const g = highlightGeometry(ann);
+                    const w = g.w * zoomLevel;
+                    const h = g.h * zoomLevel;
+                    const left = g.x * zoomLevel;
+                    const top = g.y * zoomLevel;
+                    const isBox = g.kind === 'box';
                     return (
                       <div 
                         key={ann.id} 
@@ -1187,12 +1197,12 @@ export default function PdfNotebookViewer({
                         onTouchStart={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
                         className={`absolute ${pdfTool === 'eraser' ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`} 
                         style={{ 
-                          backgroundColor: (ann.color && ann.color.length === 7) ? ann.color + '80' : (ann.color || '#facc1580'), 
+                          backgroundColor: (ann.color && ann.color.length === 7) ? ann.color + 'b3' : (ann.color || '#facc15b3'), 
                           left, 
                           top, 
                           width: w, 
                           height: h,
-                          borderRadius: '3px',
+                          borderRadius: isBox ? '4px' : '2px',
                           mixBlendMode: 'multiply'
                         }} 
                         title={ann.text} 

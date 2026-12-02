@@ -1,0 +1,23 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { highlightGeometry } from '../../src/lib/pdf/highlight-geometry.ts';
+
+const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+
+describe('highlightGeometry', () => {
+  it('keeps new text highlights exactly as saved', () => {
+    assert.deepEqual(highlightGeometry({ startX: 10, startY: 20, w: 100, h: 12, text: 'abc', kind: 'text', v: 2 }), { x: 10, y: 20, w: 100, h: 12, kind: 'text' });
+  });
+  it('never squashes boxes, old or new', () => {
+    assert.deepEqual(highlightGeometry({ startX: 5, startY: 50, w: 200, h: 70 }), { x: 5, y: 50, w: 200, h: 70, kind: 'box' });
+  });
+  it('rebuilds old squashed text highlights onto the line', () => {
+    const g = highlightGeometry({ startX: 0, startY: 100 + (12 - 5.4) * 0.65, w: 50, h: 5.4, text: 'x' });
+    assert.equal(g.kind, 'text');
+    close(g.h, 12 * 0.92);
+    close(g.y + g.h / 2, 106);
+  });
+  it('handles boxes drawn right-to-left', () => {
+    assert.equal(highlightGeometry({ startX: 100, startY: 0, w: -40, h: 10 }).x, 60);
+  });
+});

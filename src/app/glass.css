@@ -407,3 +407,37 @@ html[data-theme] .rd-icon.is-on{background:var(--vs-hover);color:var(--vs-text)}
 .app-logo{flex:none;display:block;border-radius:22%}
 .vs-boot .app-logo{animation:vs-boot 1.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.vs-boot .app-logo{animation:none}}
+
+/* Library: folders, row menu, delete dialog, undo toast */
+.vs-tr{grid-template-columns:minmax(0,1fr) 160px 80px 80px 34px}
+@media (max-width:640px){.vs-tr{grid-template-columns:minmax(0,1fr) 70px 34px}}
+.lb-folders{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.lb-folders button{border:1px solid var(--vs-line);background:transparent;color:var(--vs-muted);font:500 13px var(--vs-sans);padding:5px 10px;border-radius:999px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.lb-folders button small{font-size:11.5px;opacity:.7}
+.lb-folders button:hover{color:var(--vs-text);background:var(--vs-hover)}
+.lb-folders button.is-on{background:var(--vs-text);border-color:var(--vs-text);color:var(--theme-bg)}
+.lb-menu-wrap{position:relative;display:flex;justify-content:flex-end}
+.lb-menu-btn{opacity:.55}
+.vs-tr:hover .lb-menu-btn,.lb-menu-btn[aria-expanded="true"],.lb-menu-btn:focus-visible{opacity:1}
+@media (hover:none){.lb-menu-btn{opacity:1}}
+html[data-theme] .lb-menu{top:34px;right:0;min-width:220px;cursor:default;background:var(--theme-surface,var(--theme-bg));border:1px solid var(--vs-line)}
+html[data-theme] .lb-menu button{display:flex;gap:8px;align-items:center}
+.lb-menu-label{padding:6px 10px 4px;font:500 12px var(--vs-sans);color:var(--vs-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.lb-menu-list{max-height:220px;overflow:auto}
+html[data-theme] .lb-menu-list button{justify-content:space-between}
+.lb-menu-list button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-newfolder{display:flex;gap:6px;align-items:center;padding:6px 6px 4px 10px;margin-top:4px;border-top:1px solid var(--vs-line);color:var(--vs-muted)}
+.lb-newfolder input{flex:1;min-width:0;border:1px solid var(--vs-line);background:var(--theme-bg);color:var(--vs-text);font:500 13px var(--vs-sans);padding:5px 8px;border-radius:6px;outline:none}
+.lb-newfolder input:focus{border-color:var(--vs-text)}
+html[data-theme] .lb-newfolder button{width:auto;padding:5px 9px;border:1px solid var(--vs-line);border-radius:6px;font-weight:600}
+html[data-theme] .lb-newfolder button:disabled{opacity:.4;cursor:default}
+.lb-scrim{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:20px}
+.lb-dialog{width:min(420px,100%);background:var(--theme-surface,var(--theme-bg));color:var(--vs-text);border:1px solid var(--vs-line);border-radius:12px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.lb-dialog h2{font:700 17px var(--vs-sans);margin:0 0 6px;overflow-wrap:anywhere}
+.lb-dialog p{font:400 14px/1.5 var(--vs-sans);color:var(--vs-muted);margin:0 0 18px}
+.lb-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.lb-danger{background:var(--vs-warn,#d64545)!important;border-color:transparent!important;color:#fff!important}
+.lb-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:85;display:flex;gap:14px;align-items:center;padding:10px 12px 10px 16px;border-radius:10px;background:var(--vs-text);color:var(--theme-bg);font:500 14px var(--vs-sans);box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
+.lb-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-toast button{border:0;background:transparent;color:inherit;font:700 14px var(--vs-sans);text-decoration:underline;cursor:pointer;padding:2px 4px}
+@media (max-width:640px){.lb-toast{bottom:88px}}

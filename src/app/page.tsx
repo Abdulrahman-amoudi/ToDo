@@ -32,6 +32,8 @@ import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
 import CommandPalette, { type Command } from '@/components/CommandPalette';
 import AppLogo from '@/components/AppLogo';
+import LibraryRowMenu from '@/components/study/LibraryRowMenu';
+import { moveDocument, deleteDocument } from '@/lib/library/actions';
 import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
 import dynamic from 'next/dynamic';
 
@@ -558,6 +560,12 @@ export default function Home() {
   const [vaultLoading, setVaultLoading] = useState(false);
   const [libQuery, setLibQuery] = useState('');
   const [libFilter, setLibFilter] = useState<'all' | 'pdf' | 'note'>('all');
+  const [libFolder, setLibFolder] = useState<string>('all');
+  const [libConfirm, setLibConfirm] = useState<ObsidianNoteSummary | null>(null);
+  const [libUndo, setLibUndo] = useState<{ note: ObsidianNoteSummary; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [libHidden, setLibHidden] = useState<string[]>([]);
+  const [libToast, setLibToast] = useState('');
+  useEffect(() => { if (!libToast) return; const t = setTimeout(() => setLibToast(''), 3200); return () => clearTimeout(t); }, [libToast]);
   const [libManage, setLibManage] = useState(false);
   const [hoveredHeatmapDay, setHoveredHeatmapDay] = useState<{ date: string; count: number; label: string } | null>(null);
 
@@ -2198,6 +2206,33 @@ export default function Home() {
   const vsWeek = heatmapData.weeks.flat().slice(-7);
   const vsWeekMax = Math.max(1, ...vsWeek.map(d => d.count));
   const vsWords = vaultNotes.reduce((sum, n) => sum + (n.wordCount || 0), 0);
+  const libMove = async (n: ObsidianNoteSummary, folder: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.folder;
+    setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, folder } : x));
+    try { await moveDocument(n, folder, uid); setLibToast(`Moved to ${folder}`); }
+    catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, folder: before } : x)); setLibToast(`Couldn't move it: ${err.message || 'try again'}`); }
+  };
+  const libDelete = (n: ObsidianNoteSummary) => {
+    const uid = session?.user?.id; if (!uid) return;
+    setLibConfirm(null);
+    setLibHidden(h => [...h, n.id]);
+    if (libUndo) clearTimeout(libUndo.timer);
+    // Nothing is removed until the undo window closes; closing the tab before then keeps the file.
+    const timer = setTimeout(async () => {
+      setLibUndo(u => (u && u.note.id === n.id ? null : u));
+      try { await deleteDocument(n, uid); setVaultNotes(list => list.filter(x => x.id !== n.id)); }
+      catch (err: any) { setLibToast(`Couldn't delete it: ${err.message || 'try again'}`); }
+      finally { setLibHidden(h => h.filter(id => id !== n.id)); }
+    }, 6000);
+    setLibUndo({ note: n, timer });
+  };
+  const libUndoDelete = () => {
+    if (!libUndo) return;
+    clearTimeout(libUndo.timer);
+    setLibHidden(h => h.filter(id => id !== libUndo.note.id));
+    setLibUndo(null);
+  };
   const vsIsPdf = (n: { tags?: string[]; relativePath?: string }) => !!(n.tags?.includes('pdf') || n.relativePath?.toLowerCase().endsWith('.pdf'));
   const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); handleSelectNote(n); };
   const vsCatName = (id?: string) => categories.find(c => c.id === id)?.name || '';
@@ -2679,7 +2714,10 @@ export default function Home() {
         ) : activeTab === 'library' ? (
           studyReader || (() => {
             const q = libQuery.trim().toLowerCase();
-            const rows = [...vaultNotes]
+            const visible = vaultNotes.filter(n => !libHidden.includes(n.id));
+            const folders = Array.from(new Set(visible.map(n => n.folder || 'Root'))).sort((a, b) => a.localeCompare(b));
+            const rows = [...visible]
+              .filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)
               .filter(n => libFilter === 'all' || (libFilter === 'pdf' ? vsIsPdf(n) : !vsIsPdf(n)))
               .filter(n => !q || n.title.toLowerCase().includes(q) || (n.folder || '').toLowerCase().includes(q) || (n.tags || []).some(tg => tg.toLowerCase().includes(q)))
               .sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0));
@@ -2699,8 +2737,16 @@ export default function Home() {
                         {(['all', 'pdf', 'note'] as const).map(f => <button key={f} role="tab" aria-selected={libFilter === f} className={libFilter === f ? 'is-on' : ''} onClick={() => setLibFilter(f)}>{f === 'all' ? 'All' : f === 'pdf' ? 'PDFs' : 'Notes'}</button>)}
                       </div>
                     </div>
+                    {folders.length > 1 && (
+                      <div className="lb-folders" role="tablist" aria-label="Folders">
+                        <button role="tab" aria-selected={libFolder === 'all'} className={libFolder === 'all' ? 'is-on' : ''} onClick={() => setLibFolder('all')}>All folders <small>{visible.length}</small></button>
+                        {folders.map(f => (
+                          <button key={f} role="tab" aria-selected={libFolder === f} className={libFolder === f ? 'is-on' : ''} onClick={() => setLibFolder(f)}>{f} <small>{visible.filter(n => (n.folder || 'Root') === f).length}</small></button>
+                        ))}
+                      </div>
+                    )}
                     <div className="vs-table" role="table">
-                      <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span></div>
+                      <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span><span aria-hidden /></div>
                       {vaultLoading && !vaultNotes.length ? Array.from({ length: 5 }).map((_, k) => <div key={k} className="vs-tr vs-skel" role="row"><span /><span /><span /><span /></div>) :
                         rows.length ? rows.map(n => (
                           <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={() => vsOpen(n, 'library')} onKeyDown={e => { if (e.key === 'Enter') vsOpen(n, 'library'); }}>
@@ -2709,10 +2755,28 @@ export default function Home() {
                             <span className="vs-muted">{n.folder || '—'}</span>
                             <span className="vs-num vs-muted">{n.wordCount ? n.wordCount.toLocaleString() : '—'}</span>
                             <span className="vs-num vs-muted">{n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</span>
+                            <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} onMove={f => libMove(n, f)} onDelete={() => setLibConfirm(n)} />
                           </div>
                         )) : <div className="vs-empty">{vaultNotes.length ? 'Nothing matches that search.' : <>No documents yet. <button onClick={() => setLibManage(true)}>Upload a PDF or sync your vault</button>.</>}</div>}
                     </div>
                   </>
+                )}
+                {libConfirm && (
+                  <div className="lb-scrim" onClick={() => setLibConfirm(null)}>
+                    <div className="lb-dialog" role="alertdialog" aria-modal="true" aria-labelledby="lb-del-title" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') setLibConfirm(null); }}>
+                      <h2 id="lb-del-title">Delete “{libConfirm.title.replace(/\.pdf$/i, '')}”?</h2>
+                      <p>{vsIsPdf(libConfirm) ? 'The PDF, its highlights and its page notes will be removed.' : 'The note and everything in it will be removed.'} You can undo for a few seconds.</p>
+                      <div className="lb-dialog-actions">
+                        <button className="vs-btn" autoFocus onClick={() => setLibConfirm(null)}>Cancel</button>
+                        <button className="vs-btn lb-danger" onClick={() => libDelete(libConfirm)}>Delete</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {(libUndo || libToast) && (
+                  <div className="lb-toast" role="status">
+                    {libUndo ? <><span>Deleted “{libUndo.note.title.replace(/\.pdf$/i, '')}”</span><button onClick={libUndoDelete}>Undo</button></> : <span>{libToast}</span>}
+                  </div>
                 )}
               </div>
             );
