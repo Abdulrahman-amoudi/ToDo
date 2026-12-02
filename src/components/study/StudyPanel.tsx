@@ -5,6 +5,7 @@ import { useLanguage } from '@/lib/i18n/useLanguage';
 import QuizSession from './QuizSession';
 import FlashcardsSession from './FlashcardsSession';
 import VideoOverview from './VideoOverview';
+import { setAccountKey } from '@/lib/study/source';
 
 type Props = React.ComponentProps<typeof QuizSession>;
 type Tool = 'quiz' | 'cards' | 'video';
@@ -14,6 +15,7 @@ export default function StudyPanel(props: Props) {
   const { locale } = useLanguage();
   const isAr = locale === 'ar';
   const [tool, setTool] = useState<Tool>('quiz');
+  setAccountKey(props.apiKey);
   const tabs: [Tool, string][] = [['quiz', isAr ? 'اختبار' : 'Quiz'], ['cards', isAr ? 'بطاقات مراجعة' : 'Flashcards'], ['video', isAr ? 'فيديو شرح' : 'Video overview']];
   const pick = (t: Tool) => {
     setTool(t);

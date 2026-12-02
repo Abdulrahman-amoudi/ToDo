@@ -27,8 +27,14 @@ export function aiSettings(): { apiKey: string; model: string } {
   };
 }
 
+/** The key the app loaded from the account (set by StudyPanel); the browser copy is only a fallback. */
+let accountKey = '';
+export const setAccountKey = (k?: string) => { accountKey = (k || '').trim(); };
+
 export async function callTools<T>(payload: Record<string, unknown>): Promise<T> {
-  const res = await fetch('/api/study/tools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...aiSettings(), ...payload }) });
+  const s = aiSettings();
+  const apiKey = accountKey || s.apiKey;
+  const res = await fetch('/api/study/tools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, apiKey, ...payload }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.success) throw new Error(data.message || `Request failed (${res.status})`);
   return data as T;
