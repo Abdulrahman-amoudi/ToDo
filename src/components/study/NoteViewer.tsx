@@ -645,8 +645,8 @@ export default function NoteViewer({
               </button>
             )}
             {onStartQuiz && (
-              <button type="button" className="rd-btn" onClick={() => onStartQuiz(note)} title="Quiz yourself on this document">
-                Quiz me
+              <button type="button" className="rd-btn" onClick={() => onStartQuiz(note)} title="Quiz, flashcards and a video overview of this document">
+                <Sparkles size={14} /> Study
               </button>
             )}
             <div className="rd-more">

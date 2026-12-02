@@ -2894,7 +2894,7 @@ export default function Home() {
                         rows.length ? rows.map(n => (
                           <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
                             <span className="vs-name">{parseDocIcon(docIcon(n)) ? <DocBadge value={docIcon(n)} size={28} /> : <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>{isPinned(n) && <span className="lb-pin" title="Pinned"><Pin size={13} strokeWidth={2} aria-label="Pinned" /></span>}
-                              <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }}>Quiz</button></span>
+                              <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }} title="Quiz, flashcards and video overview">Study</button></span>
                             <span className="vs-muted">{n.folder || '—'}</span>
                             <span className="vs-num vs-muted">{n.wordCount ? n.wordCount.toLocaleString() : '—'}</span>
                             <span className="vs-num vs-muted">{n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</span>
