@@ -1423,7 +1423,7 @@ export default function Home() {
     const pages: Command[] = [
       { id: 'p-home', label: 'Today', group: 'Pages', run: go('home') },
       { id: 'p-lib', label: 'Library', group: 'Pages', run: go('library') },
-      { id: 'p-quiz', label: 'Quizzes', group: 'Pages', run: go('quizzes') },
+      { id: 'p-quiz', label: 'Study (quiz, flashcards, video)', group: 'Pages', run: go('quizzes') },
       { id: 'p-lists', label: 'All lists', group: 'Pages', keywords: 'tasks todo', run: go('lists') },
       { id: 'p-due', label: 'Due today', group: 'Pages', keywords: 'overdue', run: go('today') },
       { id: 'p-stats', label: 'Progress', group: 'Pages', keywords: 'stats streak', run: go('stats') },
@@ -2317,7 +2317,7 @@ export default function Home() {
       <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>
       <span className="vs-row-main"><span className="vs-row-title">{n.title}</span>
         <span className="vs-row-sub">{[n.folder, n.wordCount ? `${n.wordCount.toLocaleString()} words` : '', n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ')}</span></span>
-      <span className="vs-row-act">{quiz ? (locale === 'ar' ? 'اختبرني' : 'Quiz me') : (locale === 'ar' ? 'فتح' : 'Open')}</span>
+      <span className="vs-row-act">{quiz ? (locale === 'ar' ? 'ادرس' : 'Study') : (locale === 'ar' ? 'فتح' : 'Open')}</span>
     </button>
   );
 
@@ -2336,7 +2336,7 @@ export default function Home() {
           {([
             ['home', <Clock key="i" size={16} />, locale === 'ar' ? 'اليوم' : 'Today'],
             ['library', <LibraryIcon key="i" size={16} />, locale === 'ar' ? 'المكتبة' : 'Library'],
-            ['quizzes', <Brain key="i" size={16} />, locale === 'ar' ? 'اختبارات' : 'Quizzes'],
+            ['quizzes', <Sparkles key="i" size={16} />, locale === 'ar' ? 'دراسة' : 'Study'],
             ['lists', <ListTodo key="i" size={16} />, locale === 'ar' ? 'المهام' : 'Tasks'],
             ['stats', <BarChart3 key="i" size={16} />, locale === 'ar' ? 'التقدم' : 'Progress'],
           ] as const).map(([id, icon, label]) => (
@@ -2921,8 +2921,8 @@ export default function Home() {
         ) : activeTab === 'quizzes' ? (
           studyReader || (
             <div className="vs-page space-y-6">
-              <header className="vs-head"><div><h1 className="vs-h1">Quizzes</h1><p className="vs-lede">Pick a note or PDF. Gemini writes the questions, you answer, and every answer comes with an explanation.</p></div></header>
-              {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">Add your Gemini API key in <button onClick={() => setActiveTab('settings')}>Settings</button> to make quizzes.</div></div>}
+              <header className="vs-head"><div><h1 className="vs-h1">{locale === 'ar' ? 'دراسة' : 'Study'}</h1><p className="vs-lede">{locale === 'ar' ? 'اختار ملف، وبعدها: اختبار، أو بطاقات مراجعة بتتكرر بوقتها، أو فيديو قصير بصوت بشرحلك الملف.' : 'Pick a document, then take a quiz, review flashcards that come back at the right time, or watch a short narrated video that explains it.'}</p></div></header>
+              {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">Add your Gemini API key in <button onClick={() => setActiveTab('settings')}>Settings</button> to use the study tools.</div></div>}
               <div className="vs-panel">{vaultNotes.length ? [...vaultNotes].sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0)).map(n => vsDocRow(n, 'quizzes', true)) : <div className="vs-empty">No documents yet. Add some in <button onClick={() => setActiveTab('library')}>Library</button>.</div>}</div>
             </div>
           )
@@ -3174,7 +3174,7 @@ export default function Home() {
               {([
                 ['home', <Clock key="i" size={18} />, locale === 'ar' ? 'اليوم' : 'Today', () => { setActiveTab('home'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['library', <LibraryIcon key="i" size={18} />, locale === 'ar' ? 'المكتبة' : 'Library', () => { setActiveTab('library'); setSelectedNote(null); setShowQuizSession(false); }],
-                ['quizzes', <Brain key="i" size={18} />, locale === 'ar' ? 'اختبارات' : 'Quizzes', () => { setActiveTab('quizzes'); setSelectedNote(null); setShowQuizSession(false); }],
+                ['quizzes', <Sparkles key="i" size={18} />, locale === 'ar' ? 'دراسة' : 'Study', () => { setActiveTab('quizzes'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['lists', <ListTodo key="i" size={18} />, locale === 'ar' ? 'المهام' : 'Tasks', () => { setActiveTab('lists'); setIsListView(true); setSelectedNote(null); }],
                 ['stats', <BarChart3 key="i" size={18} />, locale === 'ar' ? 'التقدم' : 'Progress', () => setActiveTab('stats')],
               ] as const).map(([id, icon, label, go]) => {
