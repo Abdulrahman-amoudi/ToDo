@@ -145,7 +145,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 
   const statusText = status && (
     status.s === 'waiting' ? L(`Gemini is busy (free limit). Waiting ${status.q}s, then trying again…`, `Gemini مشغول (الحد المجاني). عم يستنى ${status.q} ثانية ويرجع يحاول…`) :
-    status.s === 'reading' ? L(`Reading “${status.title}” (first time only)…`, `عم يقرأ «${status.title}» (أول مرة بس)…`) :
+    status.s === 'reading' ? L(`Reading “${status.title}”…`, `عم يقرأ «${status.title}»…`) :
     status.s === 'searching' ? L(`Searching the web: ${status.q}`, `عم يبحث بالإنترنت: ${status.q}`) :
     status.s === 'thinking' ? L('Thinking…', 'عم يفكر…') : null);
 
