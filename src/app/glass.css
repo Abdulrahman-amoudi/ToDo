@@ -566,7 +566,9 @@ html[data-theme] .vs-table .vs-tr{grid-template-columns:minmax(0,1fr) 160px 80px
 .qz-figure figcaption{font:500 12px var(--vs-sans);color:var(--vs-muted)}
 .qz-figure-wait{height:200px;border-radius:10px;background:var(--vs-hover)}
 /* Document icons: line glyph on a soft tinted square */
-.lb-badge{flex:none;display:inline-grid;place-items:center;border-radius:8px;color:var(--c);background:color-mix(in oklab,var(--c) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--c) 22%,transparent)}
+.lb-badge{flex:none;display:inline-grid;place-items:center;color:var(--c);background:none;box-shadow:none}
+.vs-doc-line{flex:none;color:var(--vs-muted);opacity:.75}
+.vs-doc-line.is-pdf{color:var(--vs-warn);opacity:.85}
 .vs-name .lb-badge{margin-inline-end:2px}
 .lb-cover-ph .lb-badge{border-radius:14px}
 .lb-card-name{display:flex;gap:8px;align-items:center}
