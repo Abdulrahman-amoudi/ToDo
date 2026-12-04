@@ -8,7 +8,7 @@ import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
 type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[] };
-type Status = { s: 'reading' | 'thinking' | 'searching' | 'writing'; q?: string; title?: string } | null;
+type Status = { s: 'reading' | 'thinking' | 'searching' | 'writing' | 'waiting'; q?: string; title?: string } | null;
 
 type Props = {
   /** Where the conversation is saved, e.g. "doc:History/x.pdf.md" or "folder:History". */
@@ -49,6 +49,13 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) { setElapsed(0); return; }
+    const t0 = Date.now();
+    const id = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
 
   useEffect(() => {
     setMessages(store.get<Msg[]>(msgKey, []));
@@ -132,6 +139,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     : [L('Help me plan my study week', 'ساعدني أخطط أسبوع دراستي')];
 
   const statusText = status && (
+    status.s === 'waiting' ? L(`Gemini is busy (free limit). Waiting ${status.q}s, then trying again…`, `Gemini مشغول (الحد المجاني). عم يستنى ${status.q} ثانية ويرجع يحاول…`) :
     status.s === 'reading' ? L(`Reading “${status.title}” (first time only)…`, `عم يقرأ «${status.title}» (أول مرة بس)…`) :
     status.s === 'searching' ? L(`Searching the web: ${status.q}`, `عم يبحث بالإنترنت: ${status.q}`) :
     status.s === 'thinking' ? L('Thinking…', 'عم يفكر…') : null);
@@ -197,7 +205,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
         {busy && statusText && (
           <div className="ch-status" role="status">
             {status?.s === 'searching' ? <Globe size={14} /> : <Loader2 size={14} className="animate-spin" />}
-            <span dir="auto">{statusText}</span>
+            <span dir="auto">{statusText}{elapsed >= 8 ? ` · ${elapsed}${isAr ? ' ث' : 's'}` : ''}</span>
           </div>
         )}
         <div ref={endRef} />

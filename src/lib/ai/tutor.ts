@@ -16,7 +16,7 @@ export type TutorSource =
   | { kind: 'text'; title: string; path: string; text: string };
 
 export type TutorEvent =
-  | { t: 'status'; s: 'reading' | 'thinking' | 'searching' | 'writing'; q?: string; title?: string }
+  | { t: 'status'; s: 'reading' | 'thinking' | 'searching' | 'writing' | 'waiting'; q?: string; title?: string }
   | { t: 'file'; path: string; uri: string; exp: number }
   | { t: 'text'; v: string }
   | { t: 'web'; sources: { n: number; title: string; url: string }[] }
@@ -31,7 +31,7 @@ type Content = { role: 'user' | 'model'; parts: Part[] };
 export const TUTOR_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const SEARCH_MODELS = ['gemini-2.5-flash-lite'];
 
-class TutorError extends Error { constructor(message: string, public status = 500) { super(message); } }
+class TutorError extends Error { constructor(message: string, public status = 500, public retryMs = 0, public daily = false) { super(message); } }
 
 // ---------------------------------------------------------------- files
 
@@ -161,7 +161,10 @@ const TOOLS = [{
 async function apiError(r: Response, what: string): Promise<TutorError> {
   const j = await r.json().catch(() => ({} as any));
   const msg: string = j?.error?.message || r.statusText || 'error';
-  if (r.status === 429) return new TutorError(`RATE_LIMIT: ${msg}`, 429);
+  const details = JSON.stringify(j?.error?.details || []);
+  const delay = /"retryDelay":"(\d+(?:\.\d+)?)s"/.exec(details);
+  console.error(`[tutor] ${what} HTTP ${r.status}: ${msg.slice(0, 300)} ${details.slice(0, 400)}`);
+  if (r.status === 429) return new TutorError(`RATE_LIMIT: ${msg}`, 429, delay ? Math.ceil(Number(delay[1]) * 1000) : 0, /per ?day|PerDay|daily/i.test(msg + details));
   if (r.status === 400 && /api key/i.test(msg)) return new TutorError('Your Gemini API key was rejected. Check it in Settings.', 401);
   return new TutorError(`${what}: HTTP ${r.status} ${msg}`, r.status);
 }
@@ -233,7 +236,7 @@ export async function runTutor(o: {
       let uri = s.fileUri && await fileStillThere(o.apiKey, s.fileUri) ? s.fileUri : undefined;
       if (!uri) {
         o.emit({ t: 'status', s: 'reading', title: s.title });
-        const f = await uploadPdf(o.apiKey, s.pdfUrl, s.title);
+        const f = await uploadPdf(o.apiKey, s.pdfUrl, s.title).catch(e => { console.error('[tutor] upload', s.title, e?.message); throw e; });
         uri = f.uri;
         o.emit({ t: 'file', path: s.path, uri: f.uri, exp: f.exp });
       }
@@ -260,6 +263,7 @@ export async function runTutor(o: {
   // 2. Run the conversation, letting the model call web_search up to 3 times.
   let webN = 0;
   let thinking = true;
+  let tries = 0;
   for (let mi = 0; mi < models.length; mi++) {
     const model = models[mi];
     const convo = contents.map(c => ({ ...c, parts: [...c.parts] }));
@@ -292,8 +296,23 @@ export async function runTutor(o: {
       const err = e as TutorError;
       // Some models reject the thinking setting: retry the same model without it once.
       if (thinking && err.status === 400 && /thinking/i.test(err.message)) { thinking = false; mi--; o.emit({ t: 'reset' }); continue; }
-      const retryable = [429, 500, 503, 404].includes(err.status) || /overloaded|unavailable|not found/i.test(err.message);
-      if (retryable && mi < models.length - 1) { o.emit({ t: 'reset' }); o.emit({ t: 'note', v: ar ? `الموديل ${model} مشغول، جربت غيره.` : `${model} was busy, tried another model.` }); continue; }
+      // Busy or over the per-minute limit: wait and try the same model again. Studying is not a race.
+      const busy = [429, 500, 503].includes(err.status) || /overloaded|unavailable/i.test(err.message);
+      if (busy && !err.daily && tries < 3) {
+        tries++;
+        const wait = Math.min(60000, Math.max(err.retryMs || 0, 15000 * tries));
+        o.emit({ t: 'reset' });
+        o.emit({ t: 'status', s: 'waiting', q: String(Math.round(wait / 1000)) });
+        await new Promise(r => setTimeout(r, wait));
+        mi--; continue;
+      }
+      tries = 0;
+      const fallback = busy || err.status === 404 || /not found/i.test(err.message);
+      if (fallback && mi < models.length - 1) {
+        o.emit({ t: 'reset' });
+        o.emit({ t: 'note', v: ar ? `${model} ما زبط (${err.daily ? 'خلص حده اليومي' : `خطأ ${err.status}`})، كمّلت بـ ${models[mi + 1]}.` : `${model} failed (${err.daily ? 'daily limit reached' : `error ${err.status}`}), continued with ${models[mi + 1]}.` });
+        continue;
+      }
       throw err;
     }
   }
