@@ -46,6 +46,11 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [web, setWeb] = useState(true);
   const [profile, setProfile] = useState('');
   const [showProfile, setShowProfile] = useState(false);
+  const offKey = `vt_chat_off_${scopeKey}`;
+  const [off, setOff] = useState<string[]>([]);
+  useEffect(() => { setOff(store.get<string[]>(offKey, [])); }, [offKey]);
+  const toggleFile = (path: string) => setOff(o => { const n = o.includes(path) ? o.filter(x => x !== path) : [...o, path]; store.set(offKey, n); return n; });
+  const active = useMemo(() => (refs || []).filter(r => !off.includes(r.path)), [refs, off]);
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -85,7 +90,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     setMessages(base); setInput(''); setBusy(true); setStatus({ s: 'thinking' });
     if (boxRef.current) boxRef.current.style.height = 'auto';
 
-    const sources = refs.map(r => {
+    const sources = active.map(r => {
       if (r.kind !== 'pdf') return r;
       const cached = store.get<{ uri: string; exp: number; k: string } | null>(`vt_gfile_${r.path}`, null);
       const fresh = cached && cached.exp > Date.now() + 3600e3 && cached.k === keyTail(key) ? cached.uri : undefined;
@@ -128,9 +133,9 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     }
   };
 
-  const multi = (refs?.length || 0) > 1;
+  const multi = active.length > 1;
   const openCite = (src: number, page: number) => {
-    const s = refs?.[Math.max(0, src - 1)];
+    const s = active[Math.max(0, src - 1)];
     if (s && onOpenSource) onOpenSource(s.path, page);
   };
 
@@ -149,7 +154,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
       <header className="ch-head">
         <div>
           <h2 dir="auto">{scopeLabel}</h2>
-          <p className="qz-note">{refs ? L(`${refs.length} ${refs.length === 1 ? 'file' : 'files'} · your tutor`, `${refs.length} ${refs.length === 1 ? 'ملف' : 'ملفات'} · مدرّسك الخاص`) : L('Getting your files…', 'عم يجهّز ملفاتك…')}</p>
+          <p className="qz-note">{refs ? L(`${active.length} of ${refs.length} ${refs.length === 1 ? 'file' : 'files'} on · your tutor`, `${active.length} من ${refs.length} ${refs.length === 1 ? 'ملف' : 'ملفات'} شغّالة · مدرّسك الخاص`) : L('Getting your files…', 'عم يجهّز ملفاتك…')}</p>
         </div>
         <div className="ch-tools">
           <button className={`ch-tool ${web ? 'is-on' : ''}`} onClick={() => { setWeb(!web); store.set(WEB_KEY, !web); }} title={L('Web search', 'البحث بالإنترنت')} aria-pressed={web}>
@@ -174,7 +179,17 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
         {loadError && <p className="fc-error" role="alert">{loadError}</p>}
         {refs && refs.length > 0 && (
           <div className="ch-sources">
-            {refs.map((s, i) => <span key={s.path} className="ch-src" dir="auto"><b>{i + 1}</b><FileText size={12} />{s.title}</span>)}
+            {refs.map(s => {
+              const on = !off.includes(s.path);
+              const n = active.findIndex(a => a.path === s.path) + 1;
+              return (
+                <button key={s.path} type="button" className={`ch-src ${on ? '' : 'is-off'}`} dir="auto" aria-pressed={on} disabled={busy}
+                  onClick={() => toggleFile(s.path)} title={on ? L('On: click to leave this file out', 'شغّال: اضغط لتطفيه') : L('Off: click to use this file', 'مطفي: اضغط لتشغّله')}>
+                  <b>{on ? n : '–'}</b><FileText size={12} />{s.title}
+                </button>
+              );
+            })}
+            {refs.length > 1 && <span className="ch-src-hint">{L('Tap a file to turn it on or off', 'اضغط على الملف لتشغّله أو تطفيه')}</span>}
           </div>
         )}
 
@@ -192,7 +207,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
             {m.role === 'user' ? <p dir="auto">{m.text}</p> : (
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
-                {m.text && <Answer text={m.text} multi={multi} refs={refs || []} web={m.web || []} onCite={openCite} isAr={isAr} />}
+                {m.text && <Answer text={m.text} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />}
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">
                     {m.web.map(w => <a key={w.n} href={w.url} target="_blank" rel="noreferrer"><b>w{w.n}</b>{w.title}</a>)}

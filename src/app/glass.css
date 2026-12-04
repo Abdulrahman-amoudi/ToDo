@@ -754,3 +754,9 @@ html.dark .ch-cite.is-web{color:#6fd3ad}
 .pn-brand .app-logo{border-radius:18px}
 .pn-brand .pn-cover-title{margin:0;line-height:0;color:var(--theme-text-primary,#0f172a)}
 .pn-brand-latin{margin:-6px 0 0;font:600 12px var(--vs-sans,inherit);letter-spacing:.06em;color:var(--theme-text-secondary,#64748b)}
+button.ch-src{background:transparent;cursor:pointer;font-family:inherit}
+button.ch-src:hover{color:var(--vs-text);background:var(--vs-hover)}
+button.ch-src:not(.is-off){color:var(--vs-text);border-color:color-mix(in oklab,var(--vs-text) 30%,transparent)}
+button.ch-src.is-off{opacity:.55;text-decoration:line-through;border-style:dashed}
+button.ch-src.is-off b{background:transparent}
+.ch-src-hint{align-self:center;font:500 12px var(--vs-sans);color:var(--vs-muted)}

@@ -33,7 +33,7 @@ export default function TutorPage({ notes, apiKey, onOpenSource, onOpenSettings 
   useEffect(() => { if (folder) try { localStorage.setItem(SCOPE_KEY, JSON.stringify({ folder, off })); } catch { /* ignore */ } }, [folder, off]);
 
   const inFolder = folder === 'none' ? [] : notes.filter(n => (n.folder || 'Root') === folder);
-  const chosen = inFolder.filter(n => !off.includes(n.relativePath));
+  const chosen = inFolder;
   const toggle = (p: string) => setOff(o => o.includes(p) ? o.filter(x => x !== p) : [...o, p]);
 
   return (
@@ -56,23 +56,11 @@ export default function TutorPage({ notes, apiKey, onOpenSource, onOpenSettings 
           ))}
           <button role="tab" aria-selected={folder === 'none'} className={folder === 'none' ? 'is-on' : ''} onClick={() => setFolder('none')}>{L('No files', 'بدون ملفات')}</button>
         </div>
-        {inFolder.length > 1 && (
-          <div className="tp-docs">
-            {inFolder.map(n => {
-              const on = !off.includes(n.relativePath);
-              return (
-                <button key={n.relativePath} className={on ? 'is-on' : ''} aria-pressed={on} onClick={() => toggle(n.relativePath)} dir="auto" title={on ? L('Click to leave this file out', 'اضغط لتشيل هالملف') : L('Click to include', 'اضغط لتضيفه')}>
-                  <FileText size={12} />{n.title.replace(/\.pdf(\.md)?$/i, '')}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {folder && (
         <div className="tp-chat">
-          <StudyChat key={`${folder}:${chosen.map(n => n.relativePath).join('|')}`}
+          <StudyChat key={folder}
             scopeKey={`tutor:${folder}`} scopeLabel={folder === 'none' ? L('General', 'عام') : folder}
             notes={chosen} apiKey={apiKey} onOpenSource={onOpenSource} />
         </div>
