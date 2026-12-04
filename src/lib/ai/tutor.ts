@@ -29,7 +29,7 @@ type Part = Record<string, any>;
 type Content = { role: 'user' | 'model'; parts: Part[] };
 
 export const TUTOR_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-const SEARCH_MODELS = ['gemini-2.5-flash-lite'];
+const SEARCH_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 
 class TutorError extends Error { constructor(message: string, public status = 500, public retryMs = 0, public daily = false) { super(message); } }
 
