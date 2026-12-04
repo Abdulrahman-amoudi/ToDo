@@ -725,9 +725,11 @@ html.dark .ch-cite{color:#9db4ff;background:rgba(157,180,255,.14)}
 .ch-answer ul{list-style:disc}.ch-answer ol{list-style:decimal}
 /* tutor */
 .ch-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.ch-model select{appearance:none;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0;outline:none}
-.ch-model select option{color:#111;background:#fff}
-.ch-model:focus-within{border-color:var(--vs-accent,#3b82f6)}
+.ch-model{position:relative}
+.ch-model-menu{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:30;min-width:190px;padding:4px;border:1px solid var(--vs-line);border-radius:12px;background:var(--theme-surface,var(--theme-bg));box-shadow:var(--vs-menu-shadow,0 12px 32px rgba(0,0,0,.35))}
+.ch-model-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--vs-text,inherit);font:500 13px var(--vs-sans);cursor:pointer;text-align:start}
+.ch-model-menu button:hover{background:var(--vs-hover)}
+.ch-model-menu button.is-on{color:var(--vs-accent,#3b82f6)}
 .ch-tool{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--vs-line);border-radius:999px;background:transparent;color:var(--vs-muted);font:500 12.5px var(--vs-sans);cursor:pointer;white-space:nowrap}
 .ch-tool:hover{color:var(--vs-text);background:var(--vs-hover)}
 .ch-tool.is-on{color:var(--vs-text);border-color:color-mix(in oklab,var(--vs-text) 35%,transparent)}

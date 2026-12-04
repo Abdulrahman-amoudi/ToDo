@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu } from 'lucide-react';
+import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu, ChevronDown, Check } from 'lucide-react';
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
@@ -53,6 +53,15 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [status, setStatus] = useState<Status>(null);
   const [web, setWeb] = useState(true);
   const [model, setModel] = useState('');
+  const [modelOpen, setModelOpen] = useState(false);
+  const modelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!modelOpen) return;
+    const close = (e: Event) => { if (!modelRef.current?.contains(e.target as Node)) setModelOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setModelOpen(false); };
+    document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
+  }, [modelOpen]);
   useEffect(() => { setModel(store.get<string>(MODEL_KEY, '')); }, []);
   const [profile, setProfile] = useState('');
   const [showProfile, setShowProfile] = useState(false);
@@ -170,12 +179,21 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
           <button className={`ch-tool ${web ? 'is-on' : ''}`} onClick={() => { setWeb(!web); store.set(WEB_KEY, !web); }} title={L('Web search', 'البحث بالإنترنت')} aria-pressed={web}>
             <Globe size={14} /> {L('Web', 'إنترنت')}
           </button>
-          <label className="ch-tool ch-model" title={L('Model', 'الموديل')}>
-            <Cpu size={14} />
-            <select value={model} onChange={e => { setModel(e.target.value); store.set(MODEL_KEY, e.target.value); }} aria-label={L('Model', 'الموديل')}>
-              {MODELS.map(m => <option key={m.id} value={m.id}>{L(m.en, m.ar)}</option>)}
-            </select>
-          </label>
+          <div className="ch-model" ref={modelRef}>
+            <button type="button" className={`ch-tool ${modelOpen ? 'is-on' : ''}`} onClick={() => setModelOpen(v => !v)} aria-haspopup="listbox" aria-expanded={modelOpen} title={L('Model', 'الموديل')}>
+              <Cpu size={14} /> {L((MODELS.find(m => m.id === model) || MODELS[0]).en, (MODELS.find(m => m.id === model) || MODELS[0]).ar)} <ChevronDown size={13} />
+            </button>
+            {modelOpen && (
+              <div className="ch-model-menu" role="listbox">
+                {MODELS.map(m => (
+                  <button key={m.id} type="button" role="option" aria-selected={m.id === model} className={m.id === model ? 'is-on' : ''}
+                    onClick={() => { setModel(m.id); store.set(MODEL_KEY, m.id); setModelOpen(false); }}>
+                    <span>{L(m.en, m.ar)}</span>{m.id === model && <Check size={13} />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button className={`ch-tool ${showProfile ? 'is-on' : ''}`} onClick={() => setShowProfile(!showProfile)} title={L('About me', 'عنّي')}>
             <UserRound size={14} /> {L('About me', 'عنّي')}
           </button>
