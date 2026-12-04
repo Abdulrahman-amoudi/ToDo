@@ -30,7 +30,7 @@ export default function StudyPanel(props: Props) {
       </div>
       {/* Kept mounted so switching tabs never loses quiz progress. */}
       <div className="sp-body" hidden={tool !== 'quiz'}><QuizSession {...(({ onOpenSource, initialTool, ...rest }) => rest)(props)} /></div>
-      {tool === 'chat' && <div className="sp-body"><StudyChat scopeKey={`doc:${props.note.relativePath}`} scopeLabel={props.note.title.replace(/\.pdf(\.md)?$/i, '')} notes={[props.note]} onOpenSource={props.onOpenSource} /></div>}
+      {tool === 'chat' && <div className="sp-body"><StudyChat scopeKey={`doc:${props.note.relativePath}`} scopeLabel={props.note.title.replace(/\.pdf(\.md)?$/i, '')} notes={[props.note]} apiKey={props.apiKey} onOpenSource={props.onOpenSource} /></div>}
       {tool === 'cards' && <div className="sp-body"><FlashcardsSession note={props.note} /></div>}
       {tool === 'video' && <div className="sp-body"><VideoOverview note={props.note} /></div>}
     </div>

@@ -721,3 +721,19 @@ html.dark .ch-cite{color:#9db4ff;background:rgba(157,180,255,.14)}
 .ch-input button{flex:none;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--vs-text);color:var(--theme-bg);cursor:pointer}
 .ch-input button:disabled{opacity:.35;cursor:default}
 .ch-answer ul{list-style:disc}.ch-answer ol{list-style:decimal}
+/* tutor */
+.ch-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ch-tool{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--vs-line);border-radius:999px;background:transparent;color:var(--vs-muted);font:500 12.5px var(--vs-sans);cursor:pointer;white-space:nowrap}
+.ch-tool:hover{color:var(--vs-text);background:var(--vs-hover)}
+.ch-tool.is-on{color:var(--vs-text);border-color:color-mix(in oklab,var(--vs-text) 35%,transparent)}
+.ch-profile{padding:10px 20px 12px;border-bottom:1px solid var(--vs-line);display:flex;flex-direction:column;gap:6px}
+.ch-profile label{font:500 12.5px var(--vs-sans);color:var(--vs-muted)}
+.ch-profile textarea{resize:vertical;border:1px solid var(--vs-line);border-radius:10px;background:transparent;color:var(--vs-text);padding:8px 12px;font:400 14px/1.5 var(--vs-sans)}
+.ch-status{display:flex;align-items:center;gap:8px;color:var(--vs-muted);font:500 13.5px var(--vs-sans)}
+.ch-note{margin:0 0 6px;font:500 12.5px var(--vs-sans);color:var(--vs-muted)}
+.ch-web{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ch-web a{display:inline-flex;align-items:center;gap:6px;max-width:280px;padding:3px 10px 3px 4px;border:1px solid var(--vs-line);border-radius:999px;font:500 12px var(--vs-sans);color:var(--vs-muted);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-web a:hover{color:var(--vs-text);background:var(--vs-hover)}
+.ch-web a b{display:grid;place-items:center;min-width:22px;height:18px;border-radius:6px;background:rgba(46,160,120,.16);color:#2e9f78;font-size:10.5px}
+.ch-cite.is-web{background:rgba(46,160,120,.16);color:#2e9f78;text-decoration:none}
+html.dark .ch-cite.is-web{color:#6fd3ad}

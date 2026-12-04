@@ -37,6 +37,7 @@ import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocum
 import LibraryFolders from '@/components/study/LibraryFolders';
 import HighlightsView from '@/components/study/HighlightsView';
 import StudyChat from '@/components/study/StudyChat';
+import { setAccountKey } from '@/lib/study/source';
 import { rebuildHighlightIndex, setReaderPage } from '@/lib/library/highlights';
 import { recordOpen, recentOpens, getCover, loadView, saveView, type LibView } from '@/lib/library/prefs';
 import { pickAndSyncObsidianVault, syncNotesFromFileList } from '@/lib/obsidian/vault-sync';
@@ -538,6 +539,8 @@ export default function Home() {
       setTimeout(() => setCopiedCli(false), 2000);
     }
   }, []);
+
+  useEffect(() => { setAccountKey(geminiApiKey); }, [geminiApiKey]);
 
   const handleSaveApiKey = useCallback(() => {
     try {
@@ -2874,7 +2877,7 @@ export default function Home() {
                     {libTab === 'chat' ? (
                       <div className="lb-chat">
                         <StudyChat key={libFolder} scopeKey={`folder:${libFolder}`} scopeLabel={libFolder === 'all' ? (locale === 'ar' ? 'كل المكتبة' : 'Whole library') : libFolder}
-                          notes={vaultNotes.filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)} onOpenSource={openSourcePage} />
+                          notes={vaultNotes.filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)} apiKey={geminiApiKey} onOpenSource={openSourcePage} />
                       </div>
                     ) : libTab === 'highlights' ? (
                       <HighlightsView folder={libFolder} query={libQuery} busy={hlBusy}

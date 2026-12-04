@@ -67,3 +67,39 @@ export function splitCitations(answer: string): ({ t: 'text'; v: string } | { t:
   if (last < answer.length) parts.push({ t: 'text', v: answer.slice(last) });
   return parts;
 }
+
+export type TutorRef =
+  | { kind: 'pdf'; title: string; path: string; pdfUrl: string }
+  | { kind: 'text'; title: string; path: string; text: string };
+
+/**
+ * What the tutor gets for each document: PDFs by link (the server hands the real file to Gemini,
+ * so Arabic and tables read correctly), notes by their text. Cached on the device per version.
+ */
+export async function loadTutorSources(notes: (ObsidianNoteSummary | ParsedObsidianNote)[]): Promise<TutorRef[]> {
+  const out: TutorRef[] = [];
+  for (const n of notes.slice(0, 20)) {
+    const version = (n as ObsidianNoteSummary).lastModifiedMs || 0;
+    const key = `tutorref_v1_${n.relativePath}_${version}`;
+    let ref = await idbGet<TutorRef>(key);
+    if (!ref) {
+      const note = 'bodyContent' in n ? (n as ParsedObsidianNote) : await readNote(n.relativePath).catch(() => null);
+      if (!note) continue;
+      const title = (n.title || '').replace(/\.pdf(\.md)?$/i, '');
+      const pdfUrl = pdfUrlOf(note);
+      const text = (note.bodyContent || '').trim();
+      if (pdfUrl) ref = { kind: 'pdf', title, path: n.relativePath, pdfUrl };
+      else if (text) ref = { kind: 'text', title, path: n.relativePath, text };
+      else continue;
+      await idbSet(key, ref);
+    }
+    out.push(ref);
+  }
+  const texts = out.filter((r): r is Extract<TutorRef, { kind: 'text' }> => r.kind === 'text');
+  const total = texts.reduce((t, r) => t + r.text.length, 0);
+  if (total > MAX_CHARS) {
+    const share = Math.floor(MAX_CHARS / texts.length);
+    for (const r of texts) if (r.text.length > share) r.text = r.text.slice(0, share) + '\n(…the rest was left out to fit)';
+  }
+  return out;
+}
