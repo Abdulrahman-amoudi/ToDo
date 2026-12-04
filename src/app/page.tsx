@@ -706,7 +706,7 @@ export default function Home() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: 'Vibe Todos',
+          title: 'Shattib',
           body: 'Your mobile push notifications are fully configured!'
         })
       });
@@ -1824,7 +1824,7 @@ export default function Home() {
             </div>
           </div>
 
-          <h1 className="pn-cover-title text-2xl font-bold tracking-tight text-slate-900 font-display">Vibe Todos</h1>
+          <h1 className="pn-cover-title text-2xl font-bold tracking-tight text-slate-900 font-display">Shattib</h1>
           
           {authStep === 'email' ? (
             <p className="text-sm text-slate-500 mt-1.5 mb-6 text-center leading-relaxed">
@@ -2067,7 +2067,7 @@ export default function Home() {
               onClick={e => e.stopPropagation()}
             >
               <div className="flex justify-between items-center mb-4">
-                <h2 className="text-lg font-bold text-white">Download Vibe Todos</h2>
+                <h2 className="text-lg font-bold text-white">Download Shattib</h2>
                 <button 
                   onClick={() => setShowDownloadMenu(false)} 
                   className="p-1.5 rounded-full bg-white/5 text-zinc-400 hover:text-white"
@@ -2337,7 +2337,7 @@ export default function Home() {
       <aside className="vs-side" aria-label="Main">
         <div className="vs-side-brand">
           <AppLogo size={24} />
-          <span className="vs-side-name">Vibe Study</span>
+          <span className="vs-side-name">{locale === 'ar' ? 'شطّب' : 'Shattib'}</span>
         </div>
         <button className="vs-side-search" onClick={() => window.dispatchEvent(new Event('vs:palette'))}>
           <Search size={15} /><span>{locale === 'ar' ? 'بحث' : 'Search'}</span><kbd>Ctrl K</kbd>
@@ -3266,7 +3266,7 @@ export default function Home() {
           <div className={`rounded-3xl p-7 max-w-sm w-full shadow-2xl animate-pop-in ${isDark ? 'bg-slate-900 border border-slate-800 text-slate-100' : 'bg-white text-gray-900'}`}
             onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">Download Vibe Todos</h2>
+              <h2 className="text-lg font-bold">Download Shattib</h2>
               <button onClick={() => setShowDownloadMenu(false)} className={`p-1.5 rounded-full ${isDark ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-gray-100 text-gray-400 hover:text-gray-700'}`}><X size={18}/></button>
             </div>
             

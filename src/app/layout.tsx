@@ -51,7 +51,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 const readFont = Charis_SIL({ variable: "--font-read", weight: ["400", "700"], subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Vibe Todos",
+  title: "Shattib · شطّب",
   description: "A premium AI-powered todo app.",
   manifest: "/manifest.json",
 };

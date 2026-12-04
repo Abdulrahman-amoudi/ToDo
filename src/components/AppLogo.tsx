@@ -1,4 +1,4 @@
-// The Vibe Todos mark (same as the app icon): blue tile, two eyes, a tick for a smile.
+// The Shattib mark (same as the app icon): blue tile, two eyes, a tick for a smile.
 export default function AppLogo({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" className="app-logo">

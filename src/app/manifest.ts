@@ -2,8 +2,8 @@ import { MetadataRoute } from 'next'
  
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Vibe Todos',
-    short_name: 'Todos',
+    name: 'Shattib',
+    short_name: 'Shattib',
     description: 'A cute, gesture-driven todo app',
     start_url: '/',
     display: 'standalone',

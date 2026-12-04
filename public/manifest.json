@@ -1,6 +1,6 @@
 {
-  "name": "Vibe Todos",
-  "short_name": "Todos",
+  "name": "Shattib",
+  "short_name": "Shattib",
   "description": "The shared to-do list for vibe coders",
   "start_url": "/",
   "display": "standalone",
