@@ -679,3 +679,45 @@ html.dark .otp-sep{background:rgba(255,255,255,.22)}
 html.dark .auth-error{background:rgba(220,60,50,.12);border-color:rgba(240,110,100,.35);color:#ffb4ad}
 .auth-resend{color:#3b5bd9}.auth-resend:disabled{color:#8a8f9c;cursor:default}
 html.dark .auth-resend{color:#9db4ff}html.dark .auth-resend:disabled{color:rgba(255,255,255,.45)}
+
+/* AI chat over documents */
+.ch{display:flex;flex-direction:column;height:100%;min-height:520px;max-width:820px;margin:0 auto;width:100%}
+.lb-chat{height:calc(100dvh - 260px);min-height:520px;border:1px solid var(--vs-line);border-radius:14px;overflow:hidden;margin-top:12px}
+.ch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px 10px;border-bottom:1px solid var(--vs-line)}
+.ch-head h2{font:650 17px var(--vs-sans);margin:0 0 2px;color:var(--vs-text)}
+.ch-head .qz-link{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.ch-scroll{flex:1;min-height:0;overflow:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px}
+.ch-reading{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:12px 14px;border:1px solid var(--vs-line);border-radius:12px;font:500 14px var(--vs-sans);color:var(--vs-text)}
+.ch-reading small{grid-column:2;color:var(--vs-muted);font-size:12.5px}
+.ch-sources{display:flex;flex-wrap:wrap;gap:6px}
+.ch-src{display:inline-flex;gap:6px;align-items:center;max-width:260px;padding:4px 10px 4px 4px;border:1px solid var(--vs-line);border-radius:999px;font:500 12.5px var(--vs-sans);color:var(--vs-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-src b{display:grid;place-items:center;min-width:20px;height:20px;border-radius:50%;background:var(--vs-hover);color:var(--vs-text);font-size:11px}
+.ch-overview{border:1px solid var(--vs-line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.ch-overview p{margin:0;font:400 15px/1.65 var(--vs-sans);color:var(--vs-text)}
+.ch-suggest{display:flex;flex-direction:column;gap:6px}
+.ch-suggest button{text-align:start;border:1px solid var(--vs-line);background:transparent;border-radius:10px;padding:9px 12px;font:500 14px var(--vs-sans);color:var(--vs-text);cursor:pointer}
+.ch-suggest button:hover{background:var(--vs-hover)}
+.ch-empty{text-align:center;margin-top:24px}
+.ch-msg.is-user{align-self:flex-end;max-width:80%;background:var(--vs-hover);border-radius:14px 14px 4px 14px;padding:9px 14px}
+[dir="rtl"] .ch-msg.is-user{align-self:flex-start;border-radius:14px 14px 14px 4px}
+.ch-msg.is-user p{margin:0;font:450 15px/1.55 var(--vs-sans);color:var(--vs-text);white-space:pre-wrap}
+.ch-msg.is-error .ch-answer{color:#c8463d}
+.ch-answer{font:400 15px/1.7 var(--vs-sans);color:var(--vs-text)}
+.ch-answer p,.ch-answer ul,.ch-answer ol{margin:0 0 10px}
+.ch-answer ul,.ch-answer ol{padding-inline-start:22px}
+.ch-answer li{margin:3px 0}
+.ch-answer h4{font:650 15px var(--vs-sans);margin:12px 0 6px}
+.ch-table{overflow-x:auto;margin:0 0 10px}
+.ch-table table{border-collapse:collapse;font-size:14px}
+.ch-table th,.ch-table td{border:1px solid var(--vs-line);padding:6px 10px;text-align:start;vertical-align:top}
+.ch-table th{background:var(--vs-hover);font-weight:600}
+.ch-cite{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 5px;margin:0 2px;border:0;border-radius:6px;background:color-mix(in oklab,#3b6fd4 16%,transparent);color:#3b6fd4;font:650 11.5px var(--vs-sans);vertical-align:1px;cursor:pointer;font-variant-numeric:tabular-nums}
+html.dark .ch-cite{color:#9db4ff;background:rgba(157,180,255,.14)}
+.ch-cite:hover{background:color-mix(in oklab,#3b6fd4 28%,transparent)}
+.ch-dots{display:inline-flex;gap:4px;padding:6px 0}.ch-dots i{width:6px;height:6px;border-radius:50%;background:var(--vs-muted);animation:ch-dot 1s infinite}.ch-dots i:nth-child(2){animation-delay:.15s}.ch-dots i:nth-child(3){animation-delay:.3s}
+@keyframes ch-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.ch-input{display:flex;gap:8px;align-items:flex-end;padding:12px 16px 16px;border-top:1px solid var(--vs-line)}
+.ch-input textarea{flex:1;resize:none;max-height:160px;border:1px solid var(--vs-line);border-radius:14px;background:transparent;color:var(--vs-text);padding:10px 14px;font:400 15px/1.5 var(--vs-sans)}
+.ch-input button{flex:none;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--vs-text);color:var(--theme-bg);cursor:pointer}
+.ch-input button:disabled{opacity:.35;cursor:default}
+.ch-answer ul{list-style:disc}.ch-answer ol{list-style:decimal}

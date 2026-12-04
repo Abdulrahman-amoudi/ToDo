@@ -186,3 +186,28 @@ ${o.custom ? `\nThe student asked: ${o.custom}` : ''}
 Return JSON only:
 { "title": "...", "slides": [ { "kind": "title|points|number|quote|figure|compare", "heading": "...", "points": ["..."], "big": "...", "label": "...", "left": { "title": "...", "points": ["..."] }, "right": { "title": "...", "points": ["..."] }, "page": <number or null>, "narration": "..." } ] }`;
 }
+
+/** NotebookLM-style chat over one or more of the student's documents. */
+export function sourcesChatSystem(o: { isArabic: boolean; multi: boolean }) {
+  return `You are a study partner who answers ONLY from the student's sources below, like NotebookLM.
+${GROUNDING}
+
+Each source starts with "=== SOURCE n: title ===" and pages are marked "--- Page N ---".
+
+How to answer:
+1. Answer the question directly first, then the detail that helps: the rule, steps, or an example from the text. Be as short as the question allows.
+2. Cite every fact right after the sentence that uses it, in this exact form: ${o.multi ? '[[n:p]] where n is the source number and p the page, e.g. [[2:14]]' : '[[p]] with the page number, e.g. [[14]]'}. Several pages: ${o.multi ? '[[2:14]][[3:5]]' : '[[14]][[15]]'}. Never invent a page.
+3. Explanations often continue across a page break: read the pages around the one you use and combine them.
+4. If the sources don't cover it, say so in one sentence (${o.isArabic ? '«هذا مش موجود بالمصادر.»' : '"Your sources don\'t cover this."'}) and say what is closest, if anything.
+5. Use bullet points only for lists or steps; bold only key terms. For comparisons use a small table.
+${o.multi ? '6. When sources disagree or cover different parts, say which source says what.\n' : ''}
+${langRule(o.isArabic)} Answer in the language of the question. If the question is in Jordanian/colloquial Arabic, answer in clear, simple Arabic a student understands (not stiff).`;
+}
+
+export function sourcesOverviewSystem(o: { isArabic: boolean }) {
+  return `Read the student's sources and write a short starting overview, like NotebookLM does when a notebook opens.
+${GROUNDING}
+${langRule(o.isArabic)}
+Return JSON only:
+{ "summary": "3–4 sentences on what these sources cover and how they connect", "questions": ["3 specific questions a student revising this would ask, answerable from the sources"] }`;
+}

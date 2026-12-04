@@ -36,6 +36,7 @@ import { DocBadge, parseDocIcon } from '@/components/study/DocIcon';
 import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags, isPdfDoc } from '@/lib/library/actions';
 import LibraryFolders from '@/components/study/LibraryFolders';
 import HighlightsView from '@/components/study/HighlightsView';
+import StudyChat from '@/components/study/StudyChat';
 import { rebuildHighlightIndex, setReaderPage } from '@/lib/library/highlights';
 import { recordOpen, recentOpens, getCover, loadView, saveView, type LibView } from '@/lib/library/prefs';
 import { pickAndSyncObsidianVault, syncNotesFromFileList } from '@/lib/obsidian/vault-sync';
@@ -578,7 +579,7 @@ export default function Home() {
   const [libView, setLibViewState] = useState<LibView>({ mode: 'list', sort: 'updated' });
   const [libCoverTick, setLibCoverTick] = useState(0);
   const [quizBookOpen, setQuizBookOpen] = useState(false);
-  const [libTab, setLibTab] = useState<'docs' | 'highlights'>('docs');
+  const [libTab, setLibTab] = useState<'docs' | 'highlights' | 'chat'>('docs');
   const [hlBusy, setHlBusy] = useState(false);
   const setLibView = (v: Partial<LibView>) => setLibViewState(prev => { const next = { ...prev, ...v }; saveView(next); return next; });
   const libDirRef = useRef<HTMLInputElement>(null);
@@ -2193,7 +2194,7 @@ export default function Home() {
             <NoteViewer note={selectedNote} isDark={isDark} isLoading={isFetchingNote} hideTopHeader={true} apiKey={geminiApiKey} triggerMascot={triggerMascot} onUpdateNote={handleUpdateNote} mascotShape={mascotShape} mascotColor={mascotColor} />
           </div>)}
           <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0`}>
-            <StudyPanel note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
+            <StudyPanel note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onOpenSource={openSourcePage} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
           </div>
         </div>
       </div>
@@ -2310,6 +2311,12 @@ export default function Home() {
     try { await setDocumentIcon(n, icon, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags: before } : x)); setLibToast(`Couldn't change the icon: ${err?.message || 'try again'}`); }
   };
   const vsIsPdf = isPdfDoc;
+  function openSourcePage(path: string, page: number) {
+    const n = vaultNotes.find(x => x.relativePath === path);
+    if (!n) return;
+    setReaderPage([n.id, n.relativePath], page);
+    vsOpen(n, 'library');
+  }
   const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); handleSelectNote(n); };
   const vsCatName = (id?: string) => categories.find(c => c.id === id)?.name || '';
   const vsDocRow = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => (
@@ -2820,6 +2827,7 @@ export default function Home() {
                     <div className="lb-tabs" role="tablist" aria-label="Library view">
                       <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>Documents</button>
                       <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>Highlights &amp; notes</button>
+                      <button role="tab" aria-selected={libTab === 'chat'} className={libTab === 'chat' ? 'is-on' : ''} onClick={() => setLibTab('chat')}>{locale === 'ar' ? 'اسأل الذكاء الاصطناعي' : 'Ask AI'}</button>
                     </div>
                   </div>
                   <div className="lb-head-actions">
@@ -2863,7 +2871,12 @@ export default function Home() {
                     <LibraryFolders total={visible.length} active={libFolder} onSelect={setLibFolder}
                       folders={folders.map(f => ({ name: f, count: visible.filter(n => (n.folder || 'Root') === f).length }))}
                       onCreate={libCreateFolder} onRename={libRenameFolder} onRemove={libRemoveFolder} />
-                    {libTab === 'highlights' ? (
+                    {libTab === 'chat' ? (
+                      <div className="lb-chat">
+                        <StudyChat key={libFolder} scopeKey={`folder:${libFolder}`} scopeLabel={libFolder === 'all' ? (locale === 'ar' ? 'كل المكتبة' : 'Whole library') : libFolder}
+                          notes={vaultNotes.filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)} onOpenSource={openSourcePage} />
+                      </div>
+                    ) : libTab === 'highlights' ? (
                       <HighlightsView folder={libFolder} query={libQuery} busy={hlBusy}
                         onRebuild={session?.user?.id ? async () => { setHlBusy(true); try { await rebuildHighlightIndex(session.user.id, vaultNotes); } finally { setHlBusy(false); } } : undefined}
                         onOpen={item => { const n = vaultNotes.find(x => x.relativePath === item.path); if (!n) { setLibToast('That document is no longer in your library'); return; } setReaderPage([n.id, n.relativePath], item.page); vsOpen(n, 'library'); }} />
@@ -3041,6 +3054,7 @@ export default function Home() {
                           isDark={isDark}
                           bookOpen={quizBookOpen}
                           onBookOpenChange={setQuizBookOpen}
+                          onOpenSource={openSourcePage}
                           onClose={() => setShowQuizSession(false)}
                           triggerMascot={triggerMascot}
                         />

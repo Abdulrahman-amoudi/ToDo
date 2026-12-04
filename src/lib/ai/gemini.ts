@@ -19,7 +19,7 @@ import type {
   QuestionType
 } from '@/types/quiz';
 
-import { flashcardSystem, videoScriptSystem, quizSystem, QUIZ_SCHEMA, summarySystem, askSystem, hintSystem, gradeSystem, balanceAnswerPositions } from './prompts';
+import { flashcardSystem, videoScriptSystem, sourcesChatSystem, sourcesOverviewSystem, quizSystem, QUIZ_SCHEMA, summarySystem, askSystem, hintSystem, gradeSystem, balanceAnswerPositions } from './prompts';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -690,5 +690,24 @@ ${targetText}`;
       } else lastErr = `${m}: HTTP ${res.status}`;
     }
     const err: CustomHttpError = new Error(`TTS_FAILED: ${lastErr}`); err.statusCode = 502; throw err;
+  }
+
+  /** Chat over the student's sources (one PDF or a whole folder). */
+  static async chatSources(o: { apiKey: string; model?: string; sources: { title: string; text: string }[]; question: string; history?: { role: string; text: string }[]; language?: string }) {
+    const multi = o.sources.length > 1;
+    const isArabic = o.language === 'ar' || /[\u0600-\u06FF]/.test(o.question);
+    const system = sourcesChatSystem({ isArabic, multi });
+    const corpus = o.sources.map((s, i) => `=== SOURCE ${i + 1}: ${s.title} ===\n${s.text}`).join('\n\n');
+    const hist = (o.history || []).slice(-8).map(m => `${m.role === 'user' ? 'Student' : 'You'}: ${m.text}`).join('\n\n');
+    const prompt = `${corpus}\n\n=== CONVERSATION SO FAR ===\n${hist || '(none)'}\n\n=== QUESTION ===\n${o.question}`;
+    return (await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', prompt, system, false, 0.3)).trim();
+  }
+
+  static async overviewSources(o: { apiKey: string; model?: string; sources: { title: string; text: string }[]; language?: string }) {
+    const isArabic = o.language === 'ar' || o.sources.some(s => /[\u0600-\u06FF]/.test(s.text.slice(0, 800)));
+    const corpus = o.sources.map((s, i) => `=== SOURCE ${i + 1}: ${s.title} ===\n${s.text}`).join('\n\n');
+    const raw = await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', corpus, sourcesOverviewSystem({ isArabic }), true, 0.4);
+    const j = extractJsonFromText<{ summary?: string; questions?: string[] }>(raw);
+    return { summary: j?.summary || '', questions: (j?.questions || []).slice(0, 4) };
   }
 }

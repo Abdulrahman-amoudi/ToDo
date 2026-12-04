@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GeminiClient } from '@/lib/ai/gemini';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Fetches a PDF from this app's own storage only, for scanned PDFs and picture-aware prompts. */
 async function pdfFromStorage(url?: string): Promise<string | undefined> {
@@ -28,6 +28,15 @@ export async function POST(req: NextRequest) {
       if (!String(body.text || '').trim()) return NextResponse.json({ success: false, message: 'Nothing to read.' }, { status: 400 });
       const audio = await GeminiClient.synthesizeSpeech({ apiKey, text: String(body.text).slice(0, 2500), voice: body.voice, style: body.style });
       return NextResponse.json({ success: true, ...audio });
+    }
+
+    if (body.action === 'chat' || body.action === 'overview') {
+      const sources = (Array.isArray(body.sources) ? body.sources : []).map((x: any) => ({ title: String(x.title || 'Source'), text: String(x.text || '') })).filter((x: any) => x.text.trim());
+      if (!sources.length) return NextResponse.json({ success: false, message: 'These documents have no readable text yet.' }, { status: 400 });
+      if (body.action === 'overview') return NextResponse.json({ success: true, overview: await GeminiClient.overviewSources({ apiKey, model: body.model, sources, language: body.language }) });
+      const question = String(body.question || '').trim();
+      if (!question) return NextResponse.json({ success: false, message: 'Ask a question first.' }, { status: 400 });
+      return NextResponse.json({ success: true, answer: await GeminiClient.chatSources({ apiKey, model: body.model, sources, question, history: body.history, language: body.language }) });
     }
 
     const text = String(body.text || '');

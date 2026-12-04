@@ -94,6 +94,8 @@ export function installDemoBackend() {
       const body = JSON.parse(String(init?.body || '{}'));
       await new Promise(r => setTimeout(r, 500));
       if (body.action === 'tts') return new Response(JSON.stringify({ success: false, message: 'No voice in the demo' }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+      if (body.action === 'overview') return json({ success: true, overview: { summary: 'These notes cover network security: the threats a company faces, how firewalls and proxies differ, and how to plan an IP network.', questions: ['What is the difference between a firewall and a proxy?', 'Which threats come from inside a company?', 'How many hosts fit in a /24 network?'] } });
+      if (body.action === 'chat') return json({ success: true, answer: (body.sources?.length > 1 ? 'A **firewall** filters traffic using rules [[1:1]], while a **proxy** makes requests on your behalf [[2:1]].\n\n- Firewall: allow or block\n- Proxy: hides your address [[2:1]]' : 'A **firewall** filters traffic using rules and decides what may pass [[1]].\n\n| | Firewall | Proxy |\n|---|---|---|\n| Job | Filters | Speaks for you |') });
       if (body.action === 'flashcards') return json({ success: true, deck: { title: body.title, cards: [
         { front: 'What is a firewall?', back: 'A device or program that filters network traffic using rules, allowing or blocking connections.', page: 1 },
         { front: 'Name two internal threats.', back: 'Current or former employees misusing access, and human error such as sending data to the wrong person.', page: 1 },
