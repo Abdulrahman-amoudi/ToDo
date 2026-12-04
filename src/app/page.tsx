@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import BloubMascot from '@/components/BloubMascot';
 import { 
   CheckCircle2, Circle, Trash2, Mail, KeyRound, ShieldCheck, Plus, Settings, X, ChevronDown, ChevronRight, 
   Flag, Calendar, BarChart3, ListTodo, Edit2, MoreVertical, Palette, Shapes, 
@@ -30,7 +29,7 @@ import { applyMutation, type Mutation } from '@/lib/tasks/logic';
 import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
 import CommandPalette, { type Command } from '@/components/CommandPalette';
-import AppLogo from '@/components/AppLogo';
+import AppLogo, { Wordmark } from '@/components/AppLogo';
 import LibraryRowMenu from '@/components/study/LibraryRowMenu';
 import { DocBadge, parseDocIcon } from '@/components/study/DocIcon';
 import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags, isPdfDoc } from '@/lib/library/actions';
@@ -1816,15 +1815,11 @@ export default function Home() {
           transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
           className="pn-cover w-full max-w-md bg-white border border-slate-200/80 shadow-[0_20px_50px_rgba(15,23,42,0.08)] rounded-3xl p-8 relative z-10 text-center flex flex-col items-center"
         >
-          {/* Framed Mascot Hero - Sunflower mascot with vibrant blue fill & happy expression */}
-          <div className="relative mb-5 flex items-center justify-center">
-            <div className="absolute inset-0 rounded-full blur-2xl bg-blue-500/20 scale-125 pointer-events-none" />
-            <div className="pn-sticker w-32 h-32 rounded-3xl bg-blue-50/80 border border-blue-100/80 p-2 flex items-center justify-center shadow-md relative overflow-visible cursor-pointer hover:scale-105 active:scale-95 transition-transform duration-200">
-              <BloubMascot keep size={120} state="idle" expression="happy" shape="soleil" color="#3b82f6" isStatic={false} isTyping={false} />
-            </div>
+          <div className="pn-brand">
+            <AppLogo size={76} />
+            <h1 className="pn-cover-title"><Wordmark height={54} /><span className="sr-only">Shattib</span></h1>
+            <p className="pn-brand-latin">Shattib</p>
           </div>
-
-          <h1 className="pn-cover-title text-2xl font-bold tracking-tight text-slate-900 font-display">Shattib</h1>
           
           {authStep === 'email' ? (
             <p className="text-sm text-slate-500 mt-1.5 mb-6 text-center leading-relaxed">
@@ -2336,8 +2331,8 @@ export default function Home() {
       {/* Desktop sidebar (Notion-style); phones use the bottom tab bar */}
       <aside className="vs-side" aria-label="Main">
         <div className="vs-side-brand">
-          <AppLogo size={24} />
-          <span className="vs-side-name">{locale === 'ar' ? 'شطّب' : 'Shattib'}</span>
+          <AppLogo size={26} />
+          <Wordmark height={22} className="vs-side-word" />
         </div>
         <button className="vs-side-search" onClick={() => window.dispatchEvent(new Event('vs:palette'))}>
           <Search size={15} /><span>{locale === 'ar' ? 'بحث' : 'Search'}</span><kbd>Ctrl K</kbd>
