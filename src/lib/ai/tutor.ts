@@ -206,20 +206,32 @@ async function streamTurn(o: {
   const dec = new TextDecoder();
   let buf = '';
   let wrote = false;
+  let lastData: any = null;
   for (;;) {
     let chunk: ReadableStreamReadResult<Uint8Array>;
     try { chunk = await reader.read(); } catch { clearTimeout(timer); throw new TutorError(`${o.model}: stopped responding`, 504); }
     const { value, done } = chunk;
     if (done) break;
     arm(45000);
-    buf += dec.decode(value, { stream: true });
+    buf += dec.decode(value, { stream: true }).replace(/\r/g, '');
     let i: number;
     while ((i = buf.indexOf('\n\n')) >= 0) {
       const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
-      const line = chunk.split('\n').find(l => l.startsWith('data:'));
-      if (!line) continue;
+      handle(chunk);
+    }
+  }
+  if (buf.trim()) handle(buf);
+  clearTimeout(timer);
+  if (!calls.length && !wrote) console.error(`[tutor] ${o.model} empty: ${JSON.stringify(lastData).slice(0, 500)}`);
+  return { parts, calls, wrote };
+
+  function handle(chunk: string) {
+    {
+      const line = chunk.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5)).join('');
+      if (!line) return;
       let data: any;
-      try { data = JSON.parse(line.slice(5)); } catch { continue; }
+      try { data = JSON.parse(line); } catch { return; }
+      lastData = data;
       if (data?.error) throw new TutorError(String(data.error.message || 'Gemini error'), data.error.code || 500);
       for (const p of data?.candidates?.[0]?.content?.parts || []) {
         if (p.thought) continue;
@@ -235,8 +247,6 @@ async function streamTurn(o: {
       }
     }
   }
-  clearTimeout(timer);
-  return { parts, calls, wrote };
 }
 
 export async function runTutor(o: {
