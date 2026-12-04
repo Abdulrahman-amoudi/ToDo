@@ -1,9 +1,10 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu, ChevronDown, Check } from 'lucide-react';
+import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu, ChevronDown, Check, Download, Eye } from 'lucide-react';
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
+import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
@@ -241,7 +242,9 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
             {m.role === 'user' ? <p dir="auto">{m.text}</p> : (
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
-                {m.text && <Answer text={m.text} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />}
+                {m.text && (isSheet(m.text)
+                  ? <SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />} />
+                  : <Answer text={m.text} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />)}
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">
                     {m.web.map(w => <a key={w.n} href={w.url} target="_blank" rel="noreferrer"><b>w{w.n}</b>{w.title}</a>)}
@@ -317,6 +320,34 @@ function Answer({ text, multi, refs, web, onCite, isAr }: { text: string; multi:
         })() : <p>{rest.map((l, li) => <React.Fragment key={li}>{li > 0 && <br />}{inline(l, `${bi}${li}`)}</React.Fragment>)}</p>;
         return <React.Fragment key={bi}>{head && <h4>{inline(head, `${bi}h`)}</h4>}{body}</React.Fragment>;
       })}
+    </div>
+  );
+}
+
+/** A revision sheet the tutor wrote: shown as a card with its sections, printed as a PDF. */
+function SheetCard({ text, writing, isAr, render }: { text: string; writing: boolean; isAr: boolean; render: (t: string) => React.ReactNode }) {
+  const L = (en: string, ar: string) => (isAr ? ar : en);
+  const info = useMemo(() => sheetInfo(text), [text]);
+  const [open, setOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  return (
+    <div className="ch-sheet" dir="auto">
+      <div className="ch-sheet-top">
+        <FileText size={30} strokeWidth={1.5} />
+        <div>
+          <b>{info.title || L('Study sheet', 'ورقة مراجعة')}</b>
+          <span>{writing ? L(`Writing… ${info.sections.length} sections so far`, `عم يكتب… ${info.sections.length} أقسام لهلأ`) : L(`${info.sections.length} sections · ready to print`, `${info.sections.length} أقسام · جاهزة للطباعة`)}</span>
+        </div>
+      </div>
+      {info.sections.length > 0 && <ol className="ch-sheet-toc">{info.sections.map((s, i) => <li key={i}>{s}</li>)}</ol>}
+      <div className="ch-sheet-actions">
+        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text); } finally { setPrinting(false); } }}>
+          {printing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {L('Save as PDF', 'حفظ PDF')}
+        </button>
+        <button type="button" disabled={writing} onClick={() => previewSheet(text)}><Eye size={14} /> {L('Preview', 'معاينة')}</button>
+        <button type="button" onClick={() => setOpen(v => !v)}>{open ? L('Hide text', 'خبّي النص') : L('Read here', 'اقرأ هون')}</button>
+      </div>
+      {open && render(sheetAsChat(text))}
     </div>
   );
 }

@@ -767,3 +767,16 @@ button.ch-src:not(.is-off){color:var(--vs-text);border-color:color-mix(in oklab,
 button.ch-src.is-off{opacity:.55;text-decoration:line-through;border-style:dashed}
 button.ch-src.is-off b{background:transparent}
 .ch-src-hint{align-self:center;font:500 12px var(--vs-sans);color:var(--vs-muted)}
+
+/* Tutor: study sheet card */
+.ch-sheet{border:1px solid var(--vs-line);border-radius:14px;padding:14px 16px;background:color-mix(in oklab,var(--vs-text,#fff) 3%,transparent)}
+.ch-sheet-top{display:flex;align-items:center;gap:12px;color:var(--vs-accent,#3b82f6)}
+.ch-sheet-top b{display:block;color:var(--vs-text,inherit);font-size:15px}
+.ch-sheet-top span{color:var(--vs-muted);font-size:12.5px}
+.ch-sheet-toc{margin:10px 0 0;padding-inline-start:20px;color:var(--vs-muted);font-size:13px;columns:2;column-gap:20px}
+.ch-sheet-toc li{break-inside:avoid;margin:2px 0}
+.ch-sheet-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ch-sheet-actions button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--vs-line);border-radius:999px;background:transparent;color:var(--vs-text,inherit);font:500 13px var(--vs-sans);cursor:pointer}
+.ch-sheet-actions button:disabled{opacity:.5;cursor:default}
+.ch-sheet-actions .ch-sheet-main{background:var(--vs-accent,#3b82f6);border-color:transparent;color:#fff}
+.ch-sheet .ch-answer{margin-top:12px;border-top:1px solid var(--vs-line);padding-top:10px}

@@ -1,0 +1,220 @@
+/**
+ * Study sheets: the tutor writes a revision document in a small markup (below) and this turns it
+ * into a clean, printable A4 page that the browser saves as a PDF. The look follows the Arabic
+ * grammar review sheet: a cover with contents, one coloured head per section, a one-line idea box,
+ * tables, worked examples, traps and self-tests, then a cheat sheet and the answers.
+ *
+ * Markup (the first line is "@sheet"):
+ *   # Title                      > kicker line under the title
+ *   ## Section title | meta      one section (meta = unit, pages…)
+ *   !! the idea in one line      ### small heading
+ *   ::example / ::trap / ::quiz / ::note … ::   boxed blocks
+ *   ==فصحى example==            **bold**        [[n:p]] page citation
+ *   markdown tables, "- " and "1. " lists.
+ */
+
+export const isSheet = (text: string) => /^\s*@sheet\b/.test(text);
+
+export type SheetInfo = { title: string; kicker: string; sections: string[] };
+
+export function sheetInfo(text: string): SheetInfo {
+  const lines = body(text).split('\n');
+  const title = (lines.find(l => /^#\s/.test(l)) || '# ').replace(/^#\s*/, '').trim();
+  const kicker = (lines.find(l => /^>\s?/.test(l)) || '').replace(/^>\s?/, '').trim();
+  const sections = lines.filter(l => /^##\s/.test(l)).map(l => l.replace(/^##\s*/, '').split('|')[0].trim());
+  return { title, kicker, sections };
+}
+
+/** The sheet as plain chat markdown, without the box markers. */
+export function sheetAsChat(text: string): string {
+  return body(text)
+    .split('\n')
+    .map(l => l.replace(/^::\s*(example|trap|quiz|note)\s*$/i, (_m, k) => `### ${BOX_LABEL[k.toLowerCase() as Box].en}`)
+      .replace(/^::\s*$/, '')
+      .replace(/^!!\s*/, '**')
+      .replace(/^##\s*(.*?)\s*\|.*$/, '## $1')
+      .replace(/==([^=]+)==/g, '$1'))
+    .join('\n');
+}
+
+const body = (text: string) => text.replace(/\r/g, '').replace(/^\s*@sheet[^\n]*\n?/, '');
+
+type Box = 'example' | 'trap' | 'quiz' | 'note';
+const BOX_LABEL: Record<Box, { en: string; ar: string }> = {
+  example: { en: 'Worked example', ar: 'مثال محلول' },
+  trap: { en: 'Watch out', ar: 'الفخاخ' },
+  quiz: { en: 'Test yourself', ar: 'اختبر حالك' },
+  note: { en: 'Note', ar: 'ملاحظة' },
+};
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function inline(s: string, ar: boolean): string {
+  return esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/==([^=]+)==/g, '<span class="ex">$1</span>')
+    .replace(/\[\[w\d+\]\]/g, '')
+    .replace(/\[\[(?:\d+\s*[:·]\s*)?(\d+)\]\]/g, (_m, p) => `<span class="pg">${ar ? 'ص ' + toArDigits(Number(p)) : 'p. ' + p}</span>`);
+}
+
+/** Markdown-lite for the inside of a section or a box. */
+function blocks(lines: string[], ar: boolean): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    const box = /^::\s*(example|trap|quiz|note)\s*$/i.exec(l);
+    if (box) {
+      const kind = box[1].toLowerCase() as Box;
+      const inner: string[] = [];
+      i++;
+      while (i < lines.length && !/^::\s*$/.test(lines[i])) inner.push(lines[i++]);
+      i++;
+      out.push(`<div class="box ${kind}"><div class="bt">${ar ? BOX_LABEL[kind].ar : BOX_LABEL[kind].en}</div>${blocks(inner, ar)}</div>`);
+      continue;
+    }
+    if (/^!!\s*/.test(l)) { out.push(`<div class="one">${inline(l.replace(/^!!\s*/, ''), ar)}</div>`); i++; continue; }
+    if (/^#{3,4}\s/.test(l)) { out.push(`<h3>${inline(l.replace(/^#+\s*/, ''), ar)}</h3>`); i++; continue; }
+    if (/^\s*\|/.test(l)) {
+      const rows: string[][] = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) {
+        if (!/^\s*\|?\s*:?-{2,}/.test(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+        i++;
+      }
+      const [h, ...r] = rows;
+      out.push(`<table><thead><tr>${h.map(c => `<th>${inline(c, ar)}</th>`).join('')}</tr></thead><tbody>${r.map(row => `<tr>${row.map((c, ci) => `<td${ci === 0 ? ' class="k"' : ''}>${inline(c, ar)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      continue;
+    }
+    if (/^\s*([-•*]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d/.test(l);
+      const items: string[] = [];
+      while (i < lines.length && /^\s*([-•*]|\d+[.)])\s+/.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(/^\s*([-•*]|\d+[.)])\s+/, ''), ar)}</li>`);
+      out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
+      continue;
+    }
+    const para: string[] = [];
+    while (i < lines.length && lines[i].trim() && !/^(::|!!|#|\s*\||\s*([-•*]|\d+[.)])\s+)/.test(lines[i])) para.push(inline(lines[i++], ar));
+    if (para.length) out.push(`<p>${para.join('<br>')}</p>`);
+    else i++;
+  }
+  return out.join('\n');
+}
+
+const toArDigits = (n: number) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+
+export function sheetToHtml(text: string): string {
+  const src = body(text);
+  const ar = (src.match(/[؀-ۿ]/g) || []).length > src.length * 0.2;
+  const lines = src.split('\n');
+  const first = lines.findIndex(l => /^##\s/.test(l));
+  const head = first < 0 ? lines : lines.slice(0, first);
+  const { title, kicker, sections } = sheetInfo(text);
+  const intro = head.filter(l => !/^#\s|^>\s?/.test(l));
+
+  const parts: { title: string; meta: string; lines: string[] }[] = [];
+  if (first >= 0) for (let i = first; i < lines.length; i++) {
+    if (/^##\s/.test(lines[i])) {
+      const [t, ...m] = lines[i].replace(/^##\s*/, '').split('|');
+      parts.push({ title: t.trim(), meta: m.join('|').trim(), lines: [] });
+    } else parts[parts.length - 1].lines.push(lines[i]);
+  }
+  const long = parts.length >= 3 && src.length / Math.max(1, parts.length) > 1100;
+  const num = (n: number) => (ar ? toArDigits(n) : String(n));
+
+  const cover = `<section class="cover${long ? ' full' : ''}">
+  ${kicker ? `<div class="kick">${inline(kicker, ar)}</div>` : ''}
+  <h1>${inline(title || (ar ? 'ملخص' : 'Study sheet'), ar)}</h1>
+  ${parts.length > 1 ? `<div class="toc">${parts.map((p, i) => `<div><span class="u">${num(i + 1)}</span><span>${inline(p.title, ar)}</span>${p.meta ? `<span class="p">${inline(p.meta, ar)}</span>` : ''}</div>`).join('')}</div>` : ''}
+  ${intro.some(l => l.trim()) ? `<div class="how">${blocks(intro, ar)}</div>` : ''}
+</section>`;
+
+  const secs = parts.map((p, i) => `<section class="sec${long ? ' brk' : ''}">
+  <div class="head"><span class="n">${num(i + 1)}</span><h2>${inline(p.title, ar)}</h2>${p.meta ? `<span class="meta">${inline(p.meta, ar)}</span>` : ''}</div>
+  ${blocks(p.lines, ar)}
+</section>`).join('\n');
+
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
+<title>${esc(title || 'Study sheet')}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<style>${CSS}</style></head><body>
+${cover}
+${secs}
+<div class="foot">Shattib · شطّب</div>
+</body></html>`;
+}
+
+const CSS = `
+@page{size:A4;margin:13mm 14mm 14mm}
+:root{--ink:#1d1b20;--mut:#5d5862;--wine:#7a1f2b;--wine2:#f6ecec;--teal:#0f5c5c;--teal2:#e8f2f1;--sand:#fbf7ef;--line:#ddd5c8}
+*{box-sizing:border-box}
+html,body{background:#fff}
+body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;color:var(--ink);font-size:10.3pt;line-height:1.65;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media screen{body{max-width:190mm;margin:10mm auto;padding:0 8mm}}
+.ex,.ex *{font-family:'Noto Naskh Arabic',serif}
+.ex{font-size:1.08em}
+h1{font-size:25pt;margin:4px 0 0;line-height:1.3}
+.cover{margin-bottom:12px}
+.cover.full{min-height:250mm;display:flex;flex-direction:column;justify-content:center;break-after:page}
+.cover .kick{color:var(--wine);font-weight:700}
+.toc{margin-top:14px;border-top:1.5px solid var(--line)}
+.toc div{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.toc .u{color:var(--wine);font-weight:700;width:9mm}
+.toc .p{margin-inline-start:auto;color:var(--mut);font-size:9pt}
+.how{background:var(--sand);border-radius:6px;padding:8px 12px;margin-top:12px}
+.how p{margin:2px 0}
+.sec{margin-top:16px}
+.sec.brk{break-before:page;margin-top:0}
+.head{display:flex;align-items:baseline;gap:10px;border-bottom:2.5px solid var(--wine);padding-bottom:5px;margin-bottom:9px;break-after:avoid}
+.head .n{font-weight:700;color:#fff;background:var(--wine);border-radius:5px;padding:0 9px;font-size:12pt}
+.head h2{margin:0;font-size:16.5pt;color:var(--wine)}
+.head .meta{margin-inline-start:auto;color:var(--mut);font-size:9pt}
+.one{background:var(--sand);border-inline-start:4px solid var(--wine);padding:6px 11px;margin:0 0 9px;font-weight:500}
+h3{font-size:11pt;margin:9px 0 3px;color:var(--teal);break-after:avoid}
+p{margin:3px 0 6px}
+table{width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:10pt;break-inside:avoid}
+th{background:var(--wine);color:#fff;font-weight:500;padding:3px 7px;text-align:start}
+td{border-bottom:1px solid var(--line);padding:3px 7px;vertical-align:top}
+tr:nth-child(even) td{background:#fcfaf6}
+td.k{font-weight:700}
+ol,ul{margin:2px 0 6px;padding-inline-start:20px}
+li{margin:1px 0}
+.box{border-radius:6px;padding:7px 11px;margin:7px 0 9px;break-inside:avoid}
+.box .bt{font-weight:700;margin-bottom:2px}
+.box p{margin:2px 0}
+.box.example{background:var(--teal2)}
+.box.example .bt,.box.example b{color:var(--teal)}
+.box.trap{border:1.5px dashed var(--wine)}
+.box.trap .bt{color:var(--wine)}
+.box.quiz{background:#faf8fb;border:1px solid #ebe4ee}
+.box.note{background:var(--sand)}
+.pg{display:inline-block;font-size:8pt;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-inline-start:3px;line-height:1.5}
+b{font-weight:700}
+.foot{margin-top:18px;text-align:center;color:#b3aca3;font-size:8pt}
+`;
+
+/** Opens the print dialog for the sheet, where "Save as PDF" gives the file. */
+export async function printSheet(text: string): Promise<void> {
+  const html = sheetToHtml(text);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  doc.open(); doc.write(html); doc.close();
+  await new Promise<void>(r => (frame.contentWindow!.document.readyState === 'complete' ? r() : frame.onload = () => r()));
+  try { await Promise.race([frame.contentDocument!.fonts.ready, new Promise(r => setTimeout(r, 4000))]); } catch { /* fonts not critical */ }
+  await new Promise(r => setTimeout(r, 250));
+  const win = frame.contentWindow!;
+  win.focus();
+  win.print();
+  setTimeout(() => frame.remove(), 60000);
+}
+
+/** Opens the sheet in a new tab, for a look before printing. */
+export function previewSheet(text: string) {
+  const url = URL.createObjectURL(new Blob([sheetToHtml(text)], { type: 'text/html' }));
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
