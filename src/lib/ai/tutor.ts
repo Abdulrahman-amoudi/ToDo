@@ -37,7 +37,7 @@ class TutorError extends Error { constructor(message: string, public status = 50
 
 /** Fetches a PDF only from this app's own storage. */
 async function fetchOwnPdf(url: string): Promise<ArrayBuffer> {
-  const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://invalid').host;
+  const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gbdwswfrscjccaaeciiu.supabase.co').host;
   const u = new URL(url);
   if (u.protocol !== 'https:' || u.host !== allowed) throw new TutorError('This file is not stored in your library.', 400);
   const r = await fetch(u);

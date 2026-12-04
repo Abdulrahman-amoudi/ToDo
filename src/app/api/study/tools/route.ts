@@ -7,7 +7,7 @@ export const maxDuration = 120;
 async function pdfFromStorage(url?: string): Promise<string | undefined> {
   if (!url) return undefined;
   try {
-    const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').host;
+    const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gbdwswfrscjccaaeciiu.supabase.co').host;
     const u = new URL(url);
     if (u.protocol !== 'https:' || u.host !== allowed) return undefined;
     const r = await fetch(u);

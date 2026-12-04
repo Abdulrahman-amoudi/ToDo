@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
     let pdfBase64: string | undefined;
     if (body.pdfUrl) {
       try {
-        const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').host;
+        const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gbdwswfrscjccaaeciiu.supabase.co').host;
         const u = new URL(body.pdfUrl);
         if (u.protocol === 'https:' && u.host === allowed) {
           const r = await fetch(u);
