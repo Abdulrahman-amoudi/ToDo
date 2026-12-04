@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square } from 'lucide-react';
+import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu } from 'lucide-react';
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
@@ -27,6 +27,14 @@ const store = {
 };
 const PROFILE_KEY = 'vt_tutor_profile';
 const WEB_KEY = 'vt_tutor_web';
+const MODEL_KEY = 'vt_tutor_model';
+/** Free Gemini models the tutor can use. If the chosen one is busy, the tutor still falls back to the others. */
+const MODELS = [
+  { id: '', en: 'Auto', ar: 'تلقائي' },
+  { id: 'gemini-3.8-flash', en: '3.8 Flash', ar: '3.8 Flash' },
+  { id: 'gemini-3.6-flash', en: '3.6 Flash', ar: '3.6 Flash' },
+  { id: 'gemini-3.5-flash-lite', en: '3.5 Flash-Lite (fast)', ar: '3.5 Flash-Lite (سريع)' },
+];
 const keyTail = (k: string) => k.slice(-6);
 
 /** A tutor over the student's documents: reads the real PDFs, explains beyond them, searches the web when needed. */
@@ -44,6 +52,8 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [web, setWeb] = useState(true);
+  const [model, setModel] = useState('');
+  useEffect(() => { setModel(store.get<string>(MODEL_KEY, '')); }, []);
   const [profile, setProfile] = useState('');
   const [showProfile, setShowProfile] = useState(false);
   const offKey = `vt_chat_off_${scopeKey}`;
@@ -101,7 +111,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     try {
       const res = await fetch('/api/study/tutor', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ apiKey: key, model: aiSettings().model, language: locale, profile, web, sources, history, question }),
+        body: JSON.stringify({ apiKey: key, model: model || undefined, language: locale, profile, web, sources, history, question }),
       });
       if (!res.body) throw new Error(`Request failed (${res.status})`);
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
@@ -160,6 +170,12 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
           <button className={`ch-tool ${web ? 'is-on' : ''}`} onClick={() => { setWeb(!web); store.set(WEB_KEY, !web); }} title={L('Web search', 'البحث بالإنترنت')} aria-pressed={web}>
             <Globe size={14} /> {L('Web', 'إنترنت')}
           </button>
+          <label className="ch-tool ch-model" title={L('Model', 'الموديل')}>
+            <Cpu size={14} />
+            <select value={model} onChange={e => { setModel(e.target.value); store.set(MODEL_KEY, e.target.value); }} aria-label={L('Model', 'الموديل')}>
+              {MODELS.map(m => <option key={m.id} value={m.id}>{L(m.en, m.ar)}</option>)}
+            </select>
+          </label>
           <button className={`ch-tool ${showProfile ? 'is-on' : ''}`} onClick={() => setShowProfile(!showProfile)} title={L('About me', 'عنّي')}>
             <UserRound size={14} /> {L('About me', 'عنّي')}
           </button>

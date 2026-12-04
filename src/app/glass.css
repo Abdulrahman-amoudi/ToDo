@@ -725,6 +725,9 @@ html.dark .ch-cite{color:#9db4ff;background:rgba(157,180,255,.14)}
 .ch-answer ul{list-style:disc}.ch-answer ol{list-style:decimal}
 /* tutor */
 .ch-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ch-model select{appearance:none;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0;outline:none}
+.ch-model select option{color:#111;background:#fff}
+.ch-model:focus-within{border-color:var(--vs-accent,#3b82f6)}
 .ch-tool{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--vs-line);border-radius:999px;background:transparent;color:var(--vs-muted);font:500 12.5px var(--vs-sans);cursor:pointer;white-space:nowrap}
 .ch-tool:hover{color:var(--vs-text);background:var(--vs-hover)}
 .ch-tool.is-on{color:var(--vs-text);border-color:color-mix(in oklab,var(--vs-text) 35%,transparent)}
