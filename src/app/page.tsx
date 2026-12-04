@@ -36,7 +36,7 @@ import { DocBadge, parseDocIcon } from '@/components/study/DocIcon';
 import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags, isPdfDoc } from '@/lib/library/actions';
 import LibraryFolders from '@/components/study/LibraryFolders';
 import HighlightsView from '@/components/study/HighlightsView';
-import StudyChat from '@/components/study/StudyChat';
+import TutorPage from '@/components/study/TutorPage';
 import { setAccountKey } from '@/lib/study/source';
 import { rebuildHighlightIndex, setReaderPage } from '@/lib/library/highlights';
 import { recordOpen, recentOpens, getCover, loadView, saveView, type LibView } from '@/lib/library/prefs';
@@ -175,7 +175,7 @@ export default function Home() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeCategory, setActiveCategory] = useState('default');
-  const [activeTab, setActiveTab] = useState<'home' | 'library' | 'quizzes' | 'lists' | 'today' | 'stats' | 'settings'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'library' | 'quizzes' | 'tutor' | 'lists' | 'today' | 'stats' | 'settings'>('home');
   const [inputText, setInputText] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('todo_input_draft') || '';
@@ -582,7 +582,7 @@ export default function Home() {
   const [libView, setLibViewState] = useState<LibView>({ mode: 'list', sort: 'updated' });
   const [libCoverTick, setLibCoverTick] = useState(0);
   const [quizBookOpen, setQuizBookOpen] = useState(false);
-  const [libTab, setLibTab] = useState<'docs' | 'highlights' | 'chat'>('docs');
+  const [libTab, setLibTab] = useState<'docs' | 'highlights'>('docs');
   const [hlBusy, setHlBusy] = useState(false);
   const setLibView = (v: Partial<LibView>) => setLibViewState(prev => { const next = { ...prev, ...v }; saveView(next); return next; });
   const libDirRef = useRef<HTMLInputElement>(null);
@@ -1492,7 +1492,7 @@ export default function Home() {
       setVaultNotes([]);
       return;
     }
-    if (activeTab === 'stats' || activeTab === 'home' || activeTab === 'quizzes' || activeTab === 'library' || (activeTab === 'lists' && !isListView && activeCatObj?.type === 'study')) {
+    if (activeTab === 'stats' || activeTab === 'home' || activeTab === 'quizzes' || activeTab === 'tutor' || activeTab === 'library' || (activeTab === 'lists' && !isListView && activeCatObj?.type === 'study')) {
       const params = new URLSearchParams();
       params.set('userId', session.user.id);
       if (!vaultNotes.length) setVaultLoading(true);
@@ -2347,6 +2347,7 @@ export default function Home() {
             ['home', <Clock key="i" size={16} />, locale === 'ar' ? 'اليوم' : 'Today'],
             ['library', <LibraryIcon key="i" size={16} />, locale === 'ar' ? 'المكتبة' : 'Library'],
             ['quizzes', <Sparkles key="i" size={16} />, locale === 'ar' ? 'دراسة' : 'Study'],
+            ['tutor', <GraduationCap key="i" size={16} />, locale === 'ar' ? 'المدرّس' : 'Tutor'],
             ['lists', <ListTodo key="i" size={16} />, locale === 'ar' ? 'المهام' : 'Tasks'],
             ['stats', <BarChart3 key="i" size={16} />, locale === 'ar' ? 'التقدم' : 'Progress'],
           ] as const).map(([id, icon, label]) => (
@@ -2830,7 +2831,6 @@ export default function Home() {
                     <div className="lb-tabs" role="tablist" aria-label="Library view">
                       <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>Documents</button>
                       <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>Highlights &amp; notes</button>
-                      <button role="tab" aria-selected={libTab === 'chat'} className={libTab === 'chat' ? 'is-on' : ''} onClick={() => setLibTab('chat')}>{locale === 'ar' ? 'اسأل الذكاء الاصطناعي' : 'Ask AI'}</button>
                     </div>
                   </div>
                   <div className="lb-head-actions">
@@ -2874,12 +2874,7 @@ export default function Home() {
                     <LibraryFolders total={visible.length} active={libFolder} onSelect={setLibFolder}
                       folders={folders.map(f => ({ name: f, count: visible.filter(n => (n.folder || 'Root') === f).length }))}
                       onCreate={libCreateFolder} onRename={libRenameFolder} onRemove={libRemoveFolder} />
-                    {libTab === 'chat' ? (
-                      <div className="lb-chat">
-                        <StudyChat key={libFolder} scopeKey={`folder:${libFolder}`} scopeLabel={libFolder === 'all' ? (locale === 'ar' ? 'كل المكتبة' : 'Whole library') : libFolder}
-                          notes={vaultNotes.filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)} apiKey={geminiApiKey} onOpenSource={openSourcePage} />
-                      </div>
-                    ) : libTab === 'highlights' ? (
+                    {libTab === 'highlights' ? (
                       <HighlightsView folder={libFolder} query={libQuery} busy={hlBusy}
                         onRebuild={session?.user?.id ? async () => { setHlBusy(true); try { await rebuildHighlightIndex(session.user.id, vaultNotes); } finally { setHlBusy(false); } } : undefined}
                         onOpen={item => { const n = vaultNotes.find(x => x.relativePath === item.path); if (!n) { setLibToast('That document is no longer in your library'); return; } setReaderPage([n.id, n.relativePath], item.page); vsOpen(n, 'library'); }} />
@@ -2934,6 +2929,8 @@ export default function Home() {
               </div>
             );
           })()
+        ) : activeTab === 'tutor' ? (
+          studyReader || <TutorPage notes={vaultNotes.filter(n => !libHidden.includes(n.id))} apiKey={geminiApiKey} onOpenSource={openSourcePage} onOpenSettings={() => setActiveTab('settings')} />
         ) : activeTab === 'quizzes' ? (
           studyReader || (
             <div className="vs-page space-y-6">
@@ -3192,6 +3189,7 @@ export default function Home() {
                 ['home', <Clock key="i" size={18} />, locale === 'ar' ? 'اليوم' : 'Today', () => { setActiveTab('home'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['library', <LibraryIcon key="i" size={18} />, locale === 'ar' ? 'المكتبة' : 'Library', () => { setActiveTab('library'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['quizzes', <Sparkles key="i" size={18} />, locale === 'ar' ? 'دراسة' : 'Study', () => { setActiveTab('quizzes'); setSelectedNote(null); setShowQuizSession(false); }],
+                ['tutor', <GraduationCap key="i" size={18} />, locale === 'ar' ? 'المدرّس' : 'Tutor', () => { setActiveTab('tutor'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['lists', <ListTodo key="i" size={18} />, locale === 'ar' ? 'المهام' : 'Tasks', () => { setActiveTab('lists'); setIsListView(true); setSelectedNote(null); }],
                 ['stats', <BarChart3 key="i" size={18} />, locale === 'ar' ? 'التقدم' : 'Progress', () => setActiveTab('stats')],
               ] as const).map(([id, icon, label, go]) => {
