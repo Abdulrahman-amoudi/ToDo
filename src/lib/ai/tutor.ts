@@ -124,7 +124,7 @@ ${o.profile?.trim() ? o.profile.trim() : 'Nothing saved yet. Infer the level and
 
 ## Their files (the main material)
 ${list}
-Each file is attached in the first message, marked "SOURCE n". Read PDFs as you would the printed pages: the tables, the examples, the exercises.
+You do NOT see the files until you call open_files. Decide first: greetings, small talk, thanks, questions about how you work, or general knowledge that does not depend on their book → answer directly, no files. Anything about their material (a rule, a lesson, a text, a page, an exercise, "explain", "quiz me", exam prep) → call open_files first with only the source numbers you need, then answer from the pages. When unsure which file, open the ones whose titles fit best.
 
 ## How you work
 1. Work out what they actually need: an explanation, an answer, practice, a check of their answer, or a plan. A short question gets a short answer.
@@ -142,9 +142,17 @@ ${o.web ? `4. You have a web_search tool. Use it when the answer depends on the 
 - End with one short follow-up only when it helps the student move on (a check question or the next thing to revise). Not every time.`;
 }
 
-const TOOLS = [{
-  functionDeclarations: [{
-    name: 'web_search',
+const OPEN_FILES = {
+  name: 'open_files',
+  description: "Open the student's study files so you can read them before answering. Call it whenever the question is about their material.",
+  parameters: {
+    type: 'OBJECT',
+    properties: { sources: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'Source numbers to open (from the list). Empty = all.' } },
+  },
+};
+
+const SEARCH_TOOL = {
+  name: 'web_search',
     description: 'Search Google for current or outside information: exam dates and formats, official announcements, facts to verify, videos or resources. Returns findings with numbered web sources.',
     parameters: {
       type: 'OBJECT',
@@ -153,8 +161,7 @@ const TOOLS = [{
       },
       required: ['query'],
     },
-  }],
-}];
+};
 
 // ---------------------------------------------------------------- run
 
@@ -171,19 +178,27 @@ async function apiError(r: Response, what: string): Promise<TutorError> {
 
 /** Streams one model turn; returns the full parts (with thought signatures kept) so tool calls can continue. */
 async function streamTurn(o: {
-  apiKey: string; model: string; system: string; contents: Content[]; tools: boolean; thinking: boolean;
+  apiKey: string; model: string; system: string; contents: Content[]; tools: Part[]; thinking: boolean;
   emit: (e: TutorEvent) => void;
-}): Promise<{ parts: Part[]; calls: { name: string; args: any }[] }> {
+}): Promise<{ parts: Part[]; calls: { name: string; args: any }[]; wrote: boolean }> {
   const body: Record<string, any> = {
     systemInstruction: { parts: [{ text: o.system }] },
     contents: o.contents,
     generationConfig: o.thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {},
   };
-  if (o.tools) body.tools = TOOLS;
-  const r = await fetch(`${API}/models/${o.model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(o.apiKey)}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  if (!r.ok || !r.body) throw await apiError(r, o.model);
+  if (o.tools.length) body.tools = [{ functionDeclarations: o.tools }];
+  // A model that goes silent is treated like a busy one, so the next model gets a turn instead of hanging.
+  const ac = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => ac.abort(), ms); };
+  arm(90000);
+  let r: Response;
+  try {
+    r = await fetch(`${API}/models/${o.model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(o.apiKey)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal,
+    });
+  } catch (e: any) { clearTimeout(timer); throw new TutorError(`${o.model}: no response`, 504); }
+  if (!r.ok || !r.body) { clearTimeout(timer); throw await apiError(r, o.model); }
 
   const parts: Part[] = [];
   const calls: { name: string; args: any }[] = [];
@@ -192,8 +207,11 @@ async function streamTurn(o: {
   let buf = '';
   let wrote = false;
   for (;;) {
-    const { value, done } = await reader.read();
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try { chunk = await reader.read(); } catch { clearTimeout(timer); throw new TutorError(`${o.model}: stopped responding`, 504); }
+    const { value, done } = chunk;
     if (done) break;
+    arm(45000);
     buf += dec.decode(value, { stream: true });
     let i: number;
     while ((i = buf.indexOf('\n\n')) >= 0) {
@@ -217,7 +235,8 @@ async function streamTurn(o: {
       }
     }
   }
-  return { parts, calls };
+  clearTimeout(timer);
+  return { parts, calls, wrote };
 }
 
 export async function runTutor(o: {
@@ -226,96 +245,125 @@ export async function runTutor(o: {
   emit: (e: TutorEvent) => void;
 }) {
   const ar = o.language === 'ar' || /[؀-ۿ]/.test(o.question);
-
-  // 1. Attach the files. PDFs go in as files so Gemini reads the real pages.
-  const fileParts: Part[] = [];
-  for (let i = 0; i < o.sources.length; i++) {
-    const s = o.sources[i];
-    fileParts.push({ text: `=== SOURCE ${i + 1}: ${s.title} ===` });
-    if (s.kind === 'pdf') {
-      let uri = s.fileUri && await fileStillThere(o.apiKey, s.fileUri) ? s.fileUri : undefined;
-      if (!uri) {
-        o.emit({ t: 'status', s: 'reading', title: s.title });
-        const f = await uploadPdf(o.apiKey, s.pdfUrl, s.title).catch(e => { console.error('[tutor] upload', s.title, e?.message); throw e; });
-        uri = f.uri;
-        o.emit({ t: 'file', path: s.path, uri: f.uri, exp: f.exp });
-      }
-      fileParts.push({ file_data: { mime_type: 'application/pdf', file_uri: uri } });
-    } else {
-      fileParts.push({ text: s.text });
-    }
-  }
-
-  const contents: Content[] = [];
-  if (fileParts.length) {
-    contents.push({ role: 'user', parts: [...fileParts, { text: 'These are my study files. Use them for everything I ask.' }] });
-    contents.push({ role: 'model', parts: [{ text: 'Got them. Ask away.' }] });
-  }
-  for (const m of o.history.slice(-12)) {
-    if (!m.text?.trim()) continue;
-    contents.push({ role: m.role, parts: [{ text: m.text }] });
-  }
-  contents.push({ role: 'user', parts: [{ text: o.question }] });
-
   const system = tutorSystem({ ar, profile: o.profile, sources: o.sources, web: o.web });
   const models = [o.model, ...TUTOR_MODELS].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
 
-  // 2. Run the conversation, letting the model call web_search up to 3 times.
-  let webN = 0;
-  let thinking = true;
-  let tries = 0;
-  for (let mi = 0; mi < models.length; mi++) {
-    const model = models[mi];
-    const convo = contents.map(c => ({ ...c, parts: [...c.parts] }));
-    try {
-      o.emit({ t: 'status', s: 'thinking' });
-      for (let round = 0; round < 4; round++) {
-        const { parts, calls } = await streamTurn({ apiKey: o.apiKey, model, system, contents: convo, tools: o.web && round < 3, thinking, emit: o.emit });
-        if (!calls.length) { o.emit({ t: 'done' }); return; }
-        convo.push({ role: 'model', parts });
-        const responses: Part[] = [];
-        for (const c of calls) {
-          const q = String(c.args?.query || '').slice(0, 300);
-          o.emit({ t: 'status', s: 'searching', q });
-          const res = await webSearch(o.apiKey, q, ar ? 'ar' : 'en');
-          if (res.ok) {
-            const numbered = res.pages.slice(0, 6).map(p => ({ n: ++webN, title: p.title, url: p.url }));
-            if (numbered.length) o.emit({ t: 'web', sources: numbered });
-            responses.push({ functionResponse: { name: c.name, response: { findings: res.text, sources: numbered.map(s => ({ cite_as: `[[w${s.n}]]`, title: s.title })) } } });
-          } else {
-            o.emit({ t: 'note', v: ar ? 'البحث بالإنترنت مش متاح هلأ، جاوبت من غيره.' : 'Web search is not available right now, so this answer is without it.' });
-            responses.push({ functionResponse: { name: c.name, response: { error: res.error, instruction: 'Answer without web search and say you could not check online.' } } });
-          }
+  // The chat itself, without files. Files are added only when the model asks for them.
+  const chat: Content[] = [];
+  for (const m of o.history.slice(-12)) {
+    if (!m.text?.trim()) continue;
+    chat.push({ role: m.role, parts: [{ text: m.text }] });
+  }
+  chat.push({ role: 'user', parts: [{ text: o.question }] });
+
+  /** Attaches the chosen sources (1-based); uploads a PDF only when it is not already on Gemini. */
+  const openFiles = async (nums: number[]): Promise<Content[]> => {
+    const pick = (nums.length ? nums : o.sources.map((_, i) => i + 1)).filter(n => n >= 1 && n <= o.sources.length);
+    const idx = [...new Set(pick.length ? pick : o.sources.map((_, i) => i + 1))].sort((x, y) => x - y);
+    const parts: Part[] = [];
+    o.emit({ t: 'status', s: 'reading', title: idx.map(n => o.sources[n - 1].title).join('، ') });
+    for (const n of idx) {
+      const s = o.sources[n - 1];
+      parts.push({ text: `=== SOURCE ${n}: ${s.title} ===` });
+      if (s.kind === 'pdf') {
+        let uri = s.fileUri && await fileStillThere(o.apiKey, s.fileUri) ? s.fileUri : undefined;
+        if (!uri) {
+          const f = await uploadPdf(o.apiKey, s.pdfUrl, s.title).catch(e => { console.error('[tutor] upload', s.title, e?.message); throw e; });
+          uri = f.uri;
+          o.emit({ t: 'file', path: s.path, uri: f.uri, exp: f.exp });
         }
-        convo.push({ role: 'user', parts: responses });
-        o.emit({ t: 'status', s: 'thinking' });
+        parts.push({ file_data: { mime_type: 'application/pdf', file_uri: uri } });
+      } else parts.push({ text: s.text });
+    }
+    parts.push({ text: `These are the files you opened (sources ${idx.join(', ')}). Answer the question below from them.` });
+    return [{ role: 'user', parts }, { role: 'model', parts: [{ text: 'Opened them.' }] }];
+  };
+
+  // One model turn. A busy, silent or empty model hands over to the next one straight away;
+  // only when every model is busy do we wait, and never more than twice.
+  let current = 0;
+  let thinking = true;
+  let noted = false;
+  const turn = async (contents: Content[], tools: Part[]) => {
+    let last: TutorError | undefined;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      for (let k = 0; k < models.length; k++) {
+        const mi = (current + k) % models.length;
+        const model = models[mi];
+        try {
+          const res = await streamTurn({ apiKey: o.apiKey, model, system, contents, tools, thinking, emit: o.emit });
+          if (!res.calls.length && !res.wrote) throw new TutorError(`${model}: empty answer`, 502);
+          current = mi;
+          return res;
+        } catch (e: any) {
+          const err = (e instanceof TutorError ? e : new TutorError(String(e?.message || e), 500));
+          if (err.status === 401) throw err;
+          if (thinking && err.status === 400 && /thinking/i.test(err.message)) { thinking = false; k--; continue; }
+          if (err.status === 400) throw err;
+          last = err;
+          o.emit({ t: 'reset' });
+          if (!noted && k + 1 < models.length) {
+            noted = true;
+            const next = models[(mi + 1) % models.length];
+            o.emit({ t: 'note', v: ar ? `${model} مشغول، كمّلت بـ ${next}.` : `${model} is busy, using ${next}.` });
+          }
+          o.emit({ t: 'status', s: 'thinking' });
+        }
       }
-      o.emit({ t: 'done' });
-      return;
-    } catch (e: any) {
-      const err = e as TutorError;
-      // Some models reject the thinking setting: retry the same model without it once.
-      if (thinking && err.status === 400 && /thinking/i.test(err.message)) { thinking = false; mi--; o.emit({ t: 'reset' }); continue; }
-      // Busy or over the per-minute limit: wait and try the same model again. Studying is not a race.
-      const busy = [429, 500, 503].includes(err.status) || /overloaded|unavailable/i.test(err.message);
-      if (busy && !err.daily && tries < 3) {
-        tries++;
-        const wait = Math.min(60000, Math.max(err.retryMs || 0, 15000 * tries));
-        o.emit({ t: 'reset' });
+      if (cycle < 2) {
+        const wait = Math.min(45000, Math.max(last?.retryMs || 0, 20000));
         o.emit({ t: 'status', s: 'waiting', q: String(Math.round(wait / 1000)) });
         await new Promise(r => setTimeout(r, wait));
-        mi--; continue;
+        o.emit({ t: 'status', s: 'thinking' });
       }
-      tries = 0;
-      const fallback = busy || err.status === 404 || /not found/i.test(err.message);
-      if (fallback && mi < models.length - 1) {
-        o.emit({ t: 'reset' });
-        o.emit({ t: 'note', v: ar ? `${model} ما زبط (${err.daily ? 'خلص حده اليومي' : `خطأ ${err.status}`})، كمّلت بـ ${models[mi + 1]}.` : `${model} failed (${err.daily ? 'daily limit reached' : `error ${err.status}`}), continued with ${models[mi + 1]}.` });
-        continue;
-      }
-      throw err;
     }
+    throw last || new TutorError('No model answered.', 503);
+  };
+
+  let convo: Content[] = chat.map(c => ({ ...c, parts: [...c.parts] }));
+  let opened = false;
+  let searches = 0;
+  let webN = 0;
+  o.emit({ t: 'status', s: 'thinking' });
+  for (let round = 0; round < 6; round++) {
+    const tools: Part[] = [];
+    if (!opened && o.sources.length) tools.push(OPEN_FILES);
+    if (o.web && searches < 3) tools.push(SEARCH_TOOL);
+    const { parts, calls } = await turn(convo, tools);
+    if (!calls.length) { o.emit({ t: 'done' }); return; }
+
+    const open = calls.find(c => c.name === 'open_files');
+    if (open && !opened) {
+      // Start over with the files in front of the chat: the cleanest way to give the model the pages.
+      opened = true;
+      const nums = Array.isArray(open.args?.sources) ? open.args.sources.map(Number).filter(Number.isFinite) : [];
+      convo = [...await openFiles(nums), ...chat.map(c => ({ ...c, parts: [...c.parts] }))];
+      o.emit({ t: 'reset' });
+      o.emit({ t: 'status', s: 'thinking' });
+      continue;
+    }
+
+    convo.push({ role: 'model', parts });
+    const responses: Part[] = [];
+    for (const c of calls) {
+      if (c.name !== 'web_search') { responses.push({ functionResponse: { name: c.name, response: { error: 'Already done.' } } }); continue; }
+      searches++;
+      const q = String(c.args?.query || '').slice(0, 300);
+      o.emit({ t: 'status', s: 'searching', q });
+      const res = await webSearch(o.apiKey, q, ar ? 'ar' : 'en');
+      if (res.ok) {
+        const numbered = res.pages.slice(0, 6).map(p => ({ n: ++webN, title: p.title, url: p.url }));
+        if (numbered.length) o.emit({ t: 'web', sources: numbered });
+        responses.push({ functionResponse: { name: c.name, response: { findings: res.text, sources: numbered.map(s => ({ cite_as: `[[w${s.n}]]`, title: s.title })) } } });
+      } else {
+        o.emit({ t: 'note', v: ar ? 'البحث بالإنترنت مش متاح هلأ، جاوبت من غيره.' : 'Web search is not available right now, so this answer is without it.' });
+        responses.push({ functionResponse: { name: c.name, response: { error: res.error, instruction: 'Answer without web search and say you could not check online.' } } });
+      }
+    }
+    convo.push({ role: 'user', parts: responses });
+    o.emit({ t: 'status', s: 'thinking' });
   }
+  o.emit({ t: 'done' });
 }
 
 export function friendlyError(e: any, ar: boolean): string {
