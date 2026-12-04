@@ -19,11 +19,11 @@ import type {
   QuestionType
 } from '@/types/quiz';
 
+import { flashcardSystem, videoScriptSystem, sourcesChatSystem, sourcesOverviewSystem, quizSystem, QUIZ_SCHEMA, summarySystem, askSystem, hintSystem, gradeSystem, balanceAnswerPositions } from './prompts';
+
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-interface GeminiContentPart {
-  text: string;
-}
+type GeminiContentPart = { text: string } | { inline_data: { mime_type: string; data: string } };
 
 interface GeminiContent {
   role?: string;
@@ -124,14 +124,16 @@ export class GeminiClient {
     model: string,
     prompt: string,
     systemInstruction?: string,
-    jsonMode: boolean = false
+    jsonMode: boolean = false,
+    temperature: number = 0.3,
+    attachments: GeminiContentPart[] = []
   ): Promise<string> {
-    const primaryModel = model || 'gemini-3.6-flash';
+    const primaryModel = model || 'gemini-3.8-flash';
     
     // Ordered candidate cascade: prioritize requested model, followed by verified operational models
     const candidateModels = [
       primaryModel,
-      'gemini-3.6-flash',
+      'gemini-3.8-flash',
       'gemini-flash-lite-latest',
       'gemini-3.5-flash-lite',
       'gemini-3-flash-preview',
@@ -143,11 +145,11 @@ export class GeminiClient {
       contents: [
         {
           role: 'user',
-          parts: [{ text: prompt }]
+          parts: [...attachments, { text: prompt }]
         }
       ],
       generationConfig: {
-        temperature: 0.3,
+        temperature,
         topP: 0.95,
         responseMimeType: jsonMode ? 'application/json' : 'text/plain'
       }
@@ -183,7 +185,7 @@ export class GeminiClient {
 
       if (res.ok) {
         const data = (await res.json()) as GeminiResponseBody;
-        const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const candidateText = (data?.candidates?.[0]?.content?.parts || []).map(part => ('text' in part ? part.text : '')).join('');
         if (candidateText) {
           return candidateText;
         }
@@ -219,7 +221,7 @@ export class GeminiClient {
   static async generateQuiz(request: QuizGenerateRequest): Promise<QuizResponse> {
     const { 
       apiKey, 
-      model = 'gemini-3.6-flash', 
+      model = 'gemini-3.8-flash', 
       noteTitle, 
       noteContent, 
       config, 
@@ -229,8 +231,9 @@ export class GeminiClient {
       prevPageNumber,
       prevPageContent,
       nextPageNumber,
-      nextPageContent
-    } = request;
+      nextPageContent,
+      pdfBase64
+    } = request as typeof request & { pdfBase64?: string };
     const effectiveCustomPrompt = (customPrompt || config?.customPrompt || '').trim();
     const reqLang = language || config?.language;
     const isArabic = reqLang === 'ar' || /[\u0600-\u06FF]/.test(noteContent.slice(0, 600));
@@ -241,7 +244,7 @@ export class GeminiClient {
       throw err;
     }
 
-    if (!noteContent || noteContent.trim() === '') {
+    if ((!noteContent || noteContent.trim() === '') && !pdfBase64) {
       const err: CustomHttpError = new Error('NOTE_CONTENT_REQUIRED: Note content cannot be empty.');
       err.statusCode = 400;
       throw err;
@@ -251,40 +254,13 @@ export class GeminiClient {
     const isFullDoc = config?.scope === 'full_document' || isExhaustive;
     const questionCount = isExhaustive 
       ? Math.max(15, config?.questionCount || 20)
-      : Math.max(1, config?.questionCount || 8);
+      : Math.min(50, Math.max(1, config?.questionCount || 8));
     const difficulty: QuizDifficulty = config?.difficulty || 'medium';
     const types: QuestionType[] = config?.types && config.types.length > 0 ? config.types : ['multiple_choice'];
 
-    const systemPrompt = `You are an expert tutor and study assistant modeled after NotebookLM.
-Your task is to generate high-yield, conceptually rigorous quiz questions based ONLY on the provided source note.
-
-${effectiveCustomPrompt ? `CRITICAL USER CUSTOM EXAM FOCUS / PROMPT:
-"${effectiveCustomPrompt}"
-You MUST strictly prioritize and tailor the questions to test the exact topics, rules, formulas, distinctions, or difficulty specified above while remaining 100% faithful to the text.` : ''}
-
-${isExhaustive ? `CRITICAL EXHAUSTIVE FULL-DOCUMENT COVERAGE MODE:
-1. Your goal is to generate ALL possible conceptually distinct questions that thoroughly test EVERY fact, section, theorem, formula, law, milestone, and mechanism in the provided document.
-2. Do NOT leave any page, chapter, or section untested. Walk through the document systematically from beginning to end.
-3. Every question must test a different critical concept or nuance from the text.
-4. Generate exactly ${questionCount} diverse, comprehensive questions covering all facets of the text.` : ''}
-
-CRITICAL MULTI-PAGE CONTINUITY & SURROUNDING CONTEXT:
-1. When context from the page above or page below is provided, inspect it to understand the full continuum of rules, theorems, classifications, or distinctions (e.g. antecedent rules, exceptions, past-tense verb distinction rules, worked examples).
-2. Never ask ambiguous questions caused by an isolated page cut. Ground options, stems, and explanations in the complete multi-page context.
-
-Rules:
-1. Rely strictly on facts directly mentioned in the note. Do not assume or extrapolate external knowledge.
-2. For multiple_choice questions, provide exactly 4 clear, mutually exclusive options. Ensure only ONE option is unmistakably correct. correctAnswerIndex must be a number 0, 1, 2, or 3.
-3. For true_false questions, options must be ${isArabic ? '["صحيح", "خطأ"]' : '["True", "False"]'}, correctAnswerIndex must be 0 for True or 1 for False.
-4. For short_answer questions, include correctAnswerText explaining the ideal student response.
-5. Include a precise explanation citing the specific section or quote from the note in sourceCitation.
-6. When questions involve visual setups, geometry, electrical circuits, physics forces, or timelines, provide an "imageCaption" summarizing the mental diagram or formula card (e.g. "Diagram: Series circuit with 2 resistors" or "Timeline: Treaty negotiations in 1919").
-7. Output MUST be valid JSON adhering exactly to the requested schema.
-8. Language & Arabic Style:
-${isArabic ? `   - Write ALL questions, options, explanations, and titles in natural, modern, high-clarity Arabic (فصحى معاصرة وسلسة بدون ركاكة أو ترجمة حرفية جافة).
-   - In Arabic questions containing Latin variables, scientific units, or math equations (e.g. W, J, V, Hz, N, kg, m/s, P_max, P_avg, 2 × 75 = 150):
-     * Always enclose mathematical formulas, equations, and standalone units inside inline backticks (e.g. \`P_avg = 0.5 * P_max\` or \`75 W\` or \`W\`). This guarantees perfect bidirectional rendering without inverted numbers or misplaced punctuation.
-   - For multiple choice options with numbers and units, write them clearly with spacing, e.g. "75 W", "150 W", "200 W", "250 W".` : `   - Always match the primary language of the source document (e.g. if the note is in Arabic, write questions, options, and explanations in Arabic).`}`;
+    const cfg = config as typeof config & { figures?: boolean; pageFrom?: number; pageTo?: number };
+    const pages = cfg?.pageFrom && cfg?.pageTo ? { from: cfg.pageFrom, to: cfg.pageTo } : undefined;
+    const systemPrompt = quizSystem({ isArabic, difficulty, count: questionCount, types, custom: effectiveCustomPrompt, exhaustive: isExhaustive, figures: !!(cfg?.figures && pdfBase64), pages });
 
     let compiledContent = noteContent;
     if (prevPageContent || nextPageContent) {
@@ -293,39 +269,13 @@ ${isArabic ? `   - Write ALL questions, options, explanations, and titles in nat
         `${nextPageContent ? `--- [PAGE BELOW: Page ${nextPageNumber || (pageNumber ? pageNumber + 1 : '')}] (Following Context & Distinctions) ---\n${nextPageContent.trim()}` : ''}`;
     }
 
-    const userPrompt = `${isExhaustive 
-      ? `EXHAUSTIVE FULL-DOCUMENT AUDIT & EXAM (${questionCount} QUESTIONS):\nExtract all possible exam questions covering every section, concept, formula, and definition across the full document without skipping any topic.` 
-      : `Generate a ${difficulty} difficulty quiz with ${questionCount} questions based on the following note.`}
-${effectiveCustomPrompt ? `\nSPECIAL USER EXAM INSTRUCTION / PROMPT:\n"${effectiveCustomPrompt}"\n(Tailor questions and choices specifically to this prompt while verifying against the source text!)\n` : ''}
-Target question types: ${types.join(', ')}.
-Target question count: exactly ${questionCount}.
+    const userPrompt = `Document: "${noteTitle || 'Untitled'}"
 
-Note Title: ${noteTitle || 'Untitled Document'}
+${pdfBase64 && !compiledContent.trim() ? 'The document is the attached PDF. Read its pages (they may be scanned images) and write every question, option and explanation in the language the PDF is written in.' : compiledContent}
 
-Document Content:
-${compiledContent}
+${QUIZ_SCHEMA}`;
 
-Required JSON Output Schema:
-{
-  "quizTitle": "string",
-  "summary": "string",
-  "questions": [
-    {
-      "id": "q1",
-      "type": "multiple_choice | true_false | short_answer",
-      "question": "string",
-      "options": ["Option A", "Option B", "Option C", "Option D"],
-      "correctAnswerIndex": 0,
-      "correctAnswerText": "string (for short_answer only)",
-      "explanation": "string",
-      "sourceCitation": "string (verbatim quote or concept reference)",
-      "imageCaption": "string (optional visual diagram description)",
-      "difficulty": "${difficulty}"
-    }
-  ]
-}`;
-
-    const rawOutput = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true);
+    const rawOutput = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true, 0.6, pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: pdfBase64 } }] : []);
     const parsed = extractJsonFromText<QuizResponse>(rawOutput);
 
     if (!parsed || !Array.isArray(parsed.questions)) {
@@ -341,6 +291,8 @@ Required JSON Output Schema:
       let correctAnswerIndex = typeof q.correctAnswerIndex === 'number' ? q.correctAnswerIndex : 0;
 
       if (qType === 'multiple_choice') {
+        // Models sometimes prefix options with "A) " — that breaks once options are reordered.
+        if (Array.isArray(options)) options = options.map(o => String(o).replace(/^\s*(?:[A-Da-d]|[أبجد])\s*[).:\-–]\s+/, ''));
         if (!Array.isArray(options) || options.length !== 4) {
           options = options && options.length >= 2 ? options.slice(0, 4) : ['Choice A', 'Choice B', 'Choice C', 'Choice D'];
           while (options.length < 4) {
@@ -364,14 +316,16 @@ Required JSON Output Schema:
         sourceCitation: q.sourceCitation || noteTitle || 'Source Note',
         difficulty: (q.difficulty as QuizDifficulty) || difficulty,
         imageCaption: q.imageCaption,
-        imageUrl: q.imageUrl
+        imageUrl: q.imageUrl,
+        page: Number.isFinite(Number(q.page)) && Number(q.page) > 0 ? Number(q.page) : undefined,
+        figurePage: Number.isFinite(Number(q.figurePage)) && Number(q.figurePage) > 0 ? Number(q.figurePage) : undefined
       };
     });
 
     return {
       quizTitle: parsed.quizTitle || `${noteTitle || 'Study Note'} — Mastery Quiz`,
       summary: parsed.summary || `AI study quiz generated for "${noteTitle || 'Study Note'}".`,
-      questions: normalizedQuestions
+      questions: balanceAnswerPositions(normalizedQuestions)
     };
   }
 
@@ -379,7 +333,7 @@ Required JSON Output Schema:
    * Generates a Socratic hint without spoiling the answer.
    */
   static async generateHint(request: HintRequest): Promise<HintResponse> {
-    const { apiKey, model = 'gemini-3.6-flash', question, noteContext, language } = request;
+    const { apiKey, model = 'gemini-3.8-flash', question, noteContext, language } = request;
     const isArabic = language === 'ar' || /[\u0600-\u06FF]/.test(question);
 
     if (!apiKey || apiKey.trim() === '') {
@@ -394,28 +348,19 @@ Required JSON Output Schema:
       throw err;
     }
 
-    const systemPrompt = isArabic
-      ? `أنت بلوب، مساعد دراسي ذكي ومرح.
-قدم تلميحاً سقراطياً لطيفاً (جملة أو جملتين) باللغة العربية الفصحى المعاصرة والسلسة لمساعدة الطالب في استنتاج الإجابة بنفسه دون كشفها مباشرة.`
-      : `You are Bloub, a friendly, encouraging study mascot.
-Provide a 1-to-2 sentence subtle Socratic hint for the given question based on the note context.
-DO NOT reveal the answer, correct option index, or exact option text. Guide the user to think for themselves.`;
+    const systemPrompt = hintSystem(isArabic);
 
     const prompt = `Question: ${question}\n\nNote Context:\n${(noteContext || '').slice(0, 3000)}`;
 
-    const text = await this.callGenerateContent(apiKey, model, prompt, systemPrompt, false);
-    const prefix = isArabic ? 'همسة من بلوب: ' : "Bloub's Hint: ";
-    const cleanText = text.trim();
-    return {
-      hint: cleanText.startsWith(prefix) ? cleanText : `${prefix}${cleanText}`
-    };
+    const text = await this.callGenerateContent(apiKey, model, prompt, systemPrompt, false, 0.4);
+    return { hint: text.trim() };
   }
 
   /**
    * Evaluates a free-text response against the source note context.
    */
   static async evaluateAnswer(request: EvaluateRequest): Promise<EvaluationResponse> {
-    const { apiKey, model = 'gemini-3.6-flash', question, userAnswer, expectedAnswer, noteContext, language } = request;
+    const { apiKey, model = 'gemini-3.8-flash', question, userAnswer, expectedAnswer, noteContext, language } = request;
     const isArabic = language === 'ar' || /[\u0600-\u06FF]/.test(question) || /[\u0600-\u06FF]/.test(userAnswer);
 
     if (!apiKey || apiKey.trim() === '') {
@@ -436,32 +381,14 @@ DO NOT reveal the answer, correct option index, or exact option text. Guide the 
       };
     }
 
-    const systemPrompt = isArabic
-      ? `أنت مساعد تقييم دراسي دقيق. قيّم إجابة الطالب باللغة العربية الفصحى السلسة والمشجعة بناءً على السياق والإجابة النموذجية.
-أخرج JSON حصراً وفق هذا المخطط:
-{
-  "score": number (0-100),
-  "isCorrect": boolean (score >= 60),
-  "feedback": "string (ملاحظات تقييم ذكية ومشجعة بالعربية المعاصرة)",
-  "keyPointsCovered": ["string بالعربية"],
-  "missedPoints": ["string بالعربية"]
-}`
-      : `You are an accurate grading assistant. Evaluate the student's answer to the question based on the note context and expected answer.
-Output JSON adhering to this schema:
-{
-  "score": number (0-100),
-  "isCorrect": boolean (score >= 60),
-  "feedback": "string",
-  "keyPointsCovered": ["string"],
-  "missedPoints": ["string"]
-}`;
+    const systemPrompt = gradeSystem(isArabic);
 
     const prompt = `Question: ${question}
 Expected Answer: ${expectedAnswer || 'Accurate conceptual explanation'}
 Student Answer: ${userAnswer}
 Note Context: ${(noteContext || '').slice(0, 3000)}`;
 
-    const raw = await this.callGenerateContent(apiKey, model, prompt, systemPrompt, true);
+    const raw = await this.callGenerateContent(apiKey, model, prompt, systemPrompt, true, 0.1);
     const parsed = extractJsonFromText<EvaluationResponse>(raw);
 
     const score = typeof parsed.score === 'number' ? Math.max(0, Math.min(100, parsed.score)) : 50;
@@ -494,7 +421,7 @@ Note Context: ${(noteContext || '').slice(0, 3000)}`;
   }): Promise<{ answer: string; citations: string[]; grounded: boolean }> {
     const {
       apiKey,
-      model = 'gemini-3.6-flash',
+      model = 'gemini-3.8-flash',
       question,
       documentTitle = 'Study Document',
       documentContent = '',
@@ -560,67 +487,32 @@ Note Context: ${(noteContext || '').slice(0, 3000)}`;
       };
     }
 
-    const systemPrompt = `You are Bloub NotebookLM, an intelligent study assistant powered by Google Gemini.
-Your answers MUST be strictly and exclusively grounded in the provided document text.
-
-CRITICAL MULTI-PAGE CONTINUITY & CONTEXTUAL AWARENESS:
-1. Educational texts, Arabic grammar rules, scientific derivations, theorems, definitions, and formulas naturally flow across page breaks.
-2. ALWAYS inspect the preceding page (Page above: Page ${pageNumber ? pageNumber - 1 : 'previous'}) to understand:
-   - Topic headings, rule categories (e.g. rule #1, rule #2 leading to #3), introductory conditions, grammatical premises, or definitions that precede the current page text.
-3. ALWAYS inspect the following page (Page below: Page ${pageNumber ? pageNumber + 1 : 'next'}) to understand:
-   - Rule continuations, exceptions, clarifications, pedagogical distinction rules (e.g. "قاعدة المعلم للتمييز"), worked examples, or concluding remarks.
-4. If a rule or explanation begins on the previous page or is clarified on the next page, COMBINE and SYNTHESIZE the full multi-page context seamlessly. NEVER give an incorrect, truncated, or misleading answer because a sentence or rule started or finished on an adjacent page!
-
-CRITICAL ANTI-HALLUCINATION RULES:
-1. ONLY state facts, numbers, equations, definitions, and conclusions directly present in the source text.
-2. If the user's question asks for information NOT found in the source text, state clearly:
-   ${isArabic ? '"بناءً على المستند المقدم، هذه المعلومة غير مذكورة."' : '"Based on the provided document, this information is not mentioned."'}
-   DO NOT speculate, make assumptions, or introduce outside facts that could be incorrect for this document.
-3. If only a partial answer is in the document, share only the grounded part and clarify what the document does not mention.
-4. When stating facts, cite the location when applicable (e.g. [Page ${pageNumber || 1}] or quote the relevant phrase).
-5. Language & Arabic Tone:
-${isArabic ? `   - أجب باللغة العربية الفصحى المعاصرة، السلسة والذكية (ابتعد تماماً عن الترجمة الحرفية الركيكة أو الأسلوب الأكاديمي المعقد والجاف).
-   - نسق إجابتك بنقاط وعناوين واضحة وممتعة للمراجعة والمذاكرة السريعة.
-   - المصطلحات الإنجليزية أو المعادلات الرياضية اكتبها بدقة داخل inline code (مثال: \`W\`, \`P_max\`).` : `   - If the document or question is in Arabic, respond in clear, fluent Arabic.`}
-6. Format answers with markdown headers, concise bullet points, and bold key terms.
-7. CONCEPT TREE / ROADMAP MODE:
-   - When asked for a concept tree, mind map, or what to start with:
-     Structure the answer as a visual step-by-step roadmap:
-     * 1. Foundation & Prerequisites (${isArabic ? 'الأساسيات والمتطلبات السابقة' : 'What you need to know first'})
-     * 2. Core Principles & Mechanisms (${isArabic ? 'المفاهيم والآليات الجوهرية' : 'The central ideas and equations'})
-     * 3. Applications & Mastery (${isArabic ? 'التطبيقات وربط الأفكار' : 'How it all connects and what to test'})
-     Include visual branch connectors (├─, └─, ──▶) or clean markdown cards.
-8. STORYTELLING / HISTORICAL NARRATIVE MODE:
-   - When asked for Story Mode, storytelling, or historical context:
-     Transform the facts into a compelling, chronological narrative. Make historical figures, events, and tensions feel alive and memorable for exams while remaining 100% strictly grounded in the document.`;
+    const systemPrompt = askSystem(isArabic, pageNumber);
 
     let historyText = '';
     if (chatHistory.length > 0) {
       historyText = 'Previous Conversation:\n' +
-        chatHistory.slice(-6).map(h => `${h.role === 'user' ? 'User' : 'Bloub'}: ${h.text}`).join('\n') + '\n\n';
+        chatHistory.slice(-6).map(h => `${h.role === 'user' ? 'Student' : 'Assistant'}: ${h.text}`).join('\n') + '\n\n';
     }
 
     const userPrompt = `${historyText}Source Document: "${documentTitle}"
 ${pageNumber ? `Active Focus Page: ${pageNumber}\n` : ''}
 ${availableContext}
 
-User Question: ${question}
+Question: ${question}`;
 
-Provide an accurate, strictly grounded answer taking into account the full multi-page context above and below following the rules.`;
-
-    const answer = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, false);
+    const answer = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, false, 0.3);
     
     const citations: string[] = [];
     if (pageNumber) citations.push(`Page ${pageNumber}`);
-    const pageMatches = answer.match(/\[(?:Page|Pg\.?)\s*(\d+)\]/gi);
+    const pageMatches = answer.match(/\[(?:Page|Pg\.?|p\.)\s*(\d+)\]/gi);
     if (pageMatches) {
       pageMatches.forEach(m => {
         if (!citations.includes(m)) citations.push(m);
       });
     }
 
-    const grounded = !answer.toLowerCase().includes('this information is not mentioned') &&
-      !answer.includes('غير مذكورة');
+    const grounded = !/doesn't cover this|not mentioned/i.test(answer) && !/غير مذكور/.test(answer);
 
     return {
       answer: answer.trim(),
@@ -654,7 +546,7 @@ Provide an accurate, strictly grounded answer taking into account the full multi
   }> {
     const {
       apiKey,
-      model = 'gemini-3.6-flash',
+      model = 'gemini-3.8-flash',
       documentTitle = 'Study Document',
       documentContent = '',
       pageNumber,
@@ -701,44 +593,13 @@ Provide an accurate, strictly grounded answer taking into account the full multi
       };
     }
 
-    const systemPrompt = isArabic
-      ? `أنت بلوب (Bloub NotebookLM)، مساعد دراسي ومُلخّص أكاديمي فائق الذكاء مدعوم بنموذج Google Gemini.
-مهمتك: توليد ملخص دراسي مُحكَم، ذكي وسلس باللغة العربية الفصحى المعاصرة بناءً حصراً ومباشرة على النص المقدم، بدون أي هلاوس أو معلومات خارج النص.
-
-قواعد الأسلوب واللغة العربية:
-1. اكتب بلغة عربية فصحى معاصرة فائقة الوضوح والجاذبية — ابتعد تماماً عن الركاكة، الترجمة الحرفية الجافة، والتعقيد الأكاديمي المتكلف.
-2. رتب الأفكار ترتيباً ذكياً يسهل استيعابه وحفظه للمذاكرة والاختبارات.
-3. حافظ على المصطلحات الدقيقة بالإنجليزية بين قوسين أو inline code إذا لزم الأمر (مثال: \`P_max\`, \`75 W\`).
-4. المخرجات يجب أن تكون JSON صالحاً مطابقاً تماماً لهذا المخطط:
-{
-  "title": "عنوان ذكي وموجز للملخص بالعربية",
-  "summary": "فقرة ملخصة تجمع جوهر الصفحة أو النص بأسلوب عربي راقٍ وسلس ومباشر",
-  "keyPoints": ["نقطة جوهرية 1 مركزة", "نقطة جوهرية 2", "نقطة جوهرية 3"],
-  "concepts": [
-    { "term": "المصطلح بالعربية (مع أصله إن وجد)", "definition": "شرح مبسط ومباشر للمفهوم" }
-  ],
-  "suggestedQuestions": ["سؤال مراجعة ذكي لتثبيت الفهم 1", "سؤال 2"]
-}`
-      : `You are Bloub NotebookLM, an academic synthesizer powered by Google Gemini.
-Generate a structured study summary based STRICTLY on facts in the provided text. Never hallucinate outside facts.
-Output MUST be valid JSON adhering to this schema:
-{
-  "title": "string",
-  "summary": "string (concise overview paragraph)",
-  "keyPoints": ["bullet point 1", "bullet point 2", "bullet point 3"],
-  "concepts": [
-    { "term": "string", "definition": "string" }
-  ],
-  "suggestedQuestions": ["question 1", "question 2", "question 3"]
-}`;
+    const systemPrompt = summarySystem(mode, isArabic, targetText.split(/\s+/).length);
 
     const userPrompt = `Document: "${documentTitle}" ${pageNumber ? `(Page ${pageNumber})` : ''}
-Mode: ${mode}
 
-Source Text:
 ${targetText}`;
 
-    const raw = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true);
+    const raw = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true, 0.3);
     const parsed = extractJsonFromText<{
       title?: string;
       summary?: string;
@@ -759,7 +620,7 @@ ${targetText}`;
   /**
    * Tests API key validity with a lightweight ping.
    */
-  static async testConnection(apiKey: string, model: string = 'gemini-3.6-flash'): Promise<ConnectionTestResult> {
+  static async testConnection(apiKey: string, model: string = 'gemini-3.8-flash'): Promise<ConnectionTestResult> {
     if (!apiKey || apiKey.trim() === '') {
       return { valid: false, message: 'API key cannot be empty.' };
     }
@@ -778,5 +639,75 @@ ${targetText}`;
         message: pingErr.message || 'Failed to connect to Google Gemini API.'
       };
     }
+  }
+
+  /** Flashcards from the student's material (optionally a page range, optionally the PDF itself). */
+  static async generateFlashcards(o: { apiKey: string; model?: string; title: string; text: string; pdfBase64?: string; count: number; custom?: string; language?: string; pages?: { from: number; to: number } }) {
+    const isArabic = o.language === 'ar' || /[\u0600-\u06FF]/.test((o.text || '').slice(0, 600));
+    const system = flashcardSystem({ isArabic, count: Math.min(60, Math.max(3, o.count || 15)), custom: o.custom, pages: o.pages });
+    const prompt = `Document: "${o.title}"\n\n${o.text?.trim() ? o.text : 'The document is the attached PDF. Write the cards in its language.'}`;
+    const raw = await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', prompt, system, true, 0.4, o.pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: o.pdfBase64 } }] : []);
+    const parsed = extractJsonFromText<{ title?: string; cards?: { front?: string; back?: string; page?: number | null }[] }>(raw);
+    const cards = (parsed?.cards || []).filter(c => c?.front && c?.back).map(c => ({ front: String(c.front).trim(), back: String(c.back).trim(), page: Number(c.page) > 0 ? Number(c.page) : undefined }));
+    if (!cards.length) { const err: CustomHttpError = new Error('MALFORMED_OUTPUT: no flashcards came back.'); err.statusCode = 502; throw err; }
+    return { title: parsed?.title || o.title, cards };
+  }
+
+  /** Slides + narration for a short explainer video of the material. */
+  static async generateVideoScript(o: { apiKey: string; model?: string; title: string; text: string; pdfBase64?: string; slides: number; custom?: string; language?: string; pages?: { from: number; to: number } }) {
+    const isArabic = o.language === 'ar' || (o.language !== 'en' && /[\u0600-\u06FF]/.test((o.text || '').slice(0, 600)));
+    const system = videoScriptSystem({ isArabic, slides: Math.min(14, Math.max(4, o.slides || 8)), custom: o.custom, pages: o.pages });
+    const langLine = o.language === 'en' ? 'Write the slides and narration in English.' : o.language === 'ar' ? 'Write the slides and narration in Arabic.' : '';
+    const prompt = `Document: "${o.title}"\n${langLine}\n\n${o.text?.trim() ? o.text : 'The document is the attached PDF.'}`;
+    const raw = await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', prompt, system, true, 0.5, o.pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: o.pdfBase64 } }] : []);
+    const parsed = extractJsonFromText<{ title?: string; slides?: any[] }>(raw);
+    const slides = (parsed?.slides || []).filter(x => x && (x.heading || x.big || x.points?.length) && x.narration);
+    if (!slides.length) { const err: CustomHttpError = new Error('MALFORMED_OUTPUT: no slides came back.'); err.statusCode = 502; throw err; }
+    return { title: parsed?.title || o.title, slides, isArabic };
+  }
+
+  /** Narration audio for one slide: raw 16-bit PCM (24 kHz mono), base64. */
+  static async synthesizeSpeech(o: { apiKey: string; text: string; voice?: string; style?: string }): Promise<{ pcmBase64: string; sampleRate: number }> {
+    const models = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+    let lastErr = '';
+    for (const m of models) {
+      const res = await fetch(`${GEMINI_API_BASE}/${m}:generateContent?key=${encodeURIComponent(o.apiKey)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: `${o.style || 'Read this like a warm, clear teacher explaining to a student, at a natural pace'}:\n${o.text}` }] }],
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: o.voice || 'Charon' } } } },
+        }),
+      });
+      if (res.ok) {
+        const data: any = await res.json();
+        const part = (data?.candidates?.[0]?.content?.parts || []).find((p: any) => p.inlineData?.data || p.inline_data?.data);
+        const inline = part?.inlineData || part?.inline_data;
+        if (inline?.data) {
+          const rate = Number(/rate=(\d+)/.exec(inline.mimeType || inline.mime_type || '')?.[1]) || 24000;
+          return { pcmBase64: inline.data, sampleRate: rate };
+        }
+        lastErr = 'no audio in the reply';
+      } else lastErr = `${m}: HTTP ${res.status}`;
+    }
+    const err: CustomHttpError = new Error(`TTS_FAILED: ${lastErr}`); err.statusCode = 502; throw err;
+  }
+
+  /** Chat over the student's sources (one PDF or a whole folder). */
+  static async chatSources(o: { apiKey: string; model?: string; sources: { title: string; text: string }[]; question: string; history?: { role: string; text: string }[]; language?: string }) {
+    const multi = o.sources.length > 1;
+    const isArabic = o.language === 'ar' || /[\u0600-\u06FF]/.test(o.question);
+    const system = sourcesChatSystem({ isArabic, multi });
+    const corpus = o.sources.map((s, i) => `=== SOURCE ${i + 1}: ${s.title} ===\n${s.text}`).join('\n\n');
+    const hist = (o.history || []).slice(-8).map(m => `${m.role === 'user' ? 'Student' : 'You'}: ${m.text}`).join('\n\n');
+    const prompt = `${corpus}\n\n=== CONVERSATION SO FAR ===\n${hist || '(none)'}\n\n=== QUESTION ===\n${o.question}`;
+    return (await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', prompt, system, false, 0.3)).trim();
+  }
+
+  static async overviewSources(o: { apiKey: string; model?: string; sources: { title: string; text: string }[]; language?: string }) {
+    const isArabic = o.language === 'ar' || o.sources.some(s => /[\u0600-\u06FF]/.test(s.text.slice(0, 800)));
+    const corpus = o.sources.map((s, i) => `=== SOURCE ${i + 1}: ${s.title} ===\n${s.text}`).join('\n\n');
+    const raw = await this.callGenerateContent(o.apiKey, o.model || 'gemini-3.8-flash', corpus, sourcesOverviewSystem({ isArabic }), true, 0.4);
+    const j = extractJsonFromText<{ summary?: string; questions?: string[] }>(raw);
+    return { summary: j?.summary || '', questions: (j?.questions || []).slice(0, 4) };
   }
 }

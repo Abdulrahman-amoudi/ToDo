@@ -36,8 +36,8 @@ export const THEMES = [
 ];
 
 export const GEMINI_MODELS = [
-  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash (recommended)' },
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (preview)' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (recommended)' },
+  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash (fewer tokens)' },
   { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite (fastest)' },
   { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash Preview' }
 ];
@@ -104,9 +104,9 @@ export default function SettingsModal({
 
   const [model, setModel] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem(storageModelKey) || localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.6-flash';
+      return localStorage.getItem(storageModelKey) || localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.8-flash';
     }
-    return 'gemini-3.6-flash';
+    return 'gemini-3.8-flash';
   });
 
   const [showKey, setShowKey] = useState(false);

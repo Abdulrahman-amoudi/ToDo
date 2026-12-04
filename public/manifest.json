@@ -1,6 +1,6 @@
 {
-  "name": "Vibe Todos",
-  "short_name": "Todos",
+  "name": "Shattib",
+  "short_name": "Shattib",
   "description": "The shared to-do list for vibe coders",
   "start_url": "/",
   "display": "standalone",
@@ -8,14 +8,15 @@
   "theme_color": "#4f46e5",
   "icons": [
     {
-      "src": "/globe.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
+      "src": "/icon",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/globe.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml"
+      "src": "/apple-icon",
+      "sizes": "180x180",
+      "type": "image/png"
     }
   ]
 }

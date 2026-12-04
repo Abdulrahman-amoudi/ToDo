@@ -1,16 +1,14 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import BloubMascot from '@/components/BloubMascot';
 import { 
   CheckCircle2, Circle, Trash2, Mail, KeyRound, ShieldCheck, Plus, Settings, X, ChevronDown, ChevronRight, 
   Flag, Calendar, BarChart3, ListTodo, Edit2, MoreVertical, Palette, Shapes, 
   PaintBucket, LogOut, Download, Smartphone, Repeat, Bell, Monitor, Flame, 
   Cpu, AlertCircle, Mic, Camera, GraduationCap, BookOpen, Sparkles, Brain, 
   CheckSquare, Layers, FileText, Smile, ArrowLeft, Database, Target, Zap, 
-  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network, Search 
-} from 'lucide-react';
+  TrendingUp, Award, Clock, Copy, Check, Eye, EyeOff, Terminal, Crown, ExternalLink, Globe, Languages, Library as LibraryIcon, Network, Search, Pin } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import {
   getLocalizedShape,
@@ -31,6 +29,17 @@ import { applyMutation, type Mutation } from '@/lib/tasks/logic';
 import TaskList, { type TaskActions } from '@/components/tasks/TaskList';
 import ListsOverview, { type ListActions } from '@/components/tasks/ListsOverview';
 import CommandPalette, { type Command } from '@/components/CommandPalette';
+import AppLogo, { Wordmark } from '@/components/AppLogo';
+import LibraryRowMenu from '@/components/study/LibraryRowMenu';
+import { DocBadge, parseDocIcon } from '@/components/study/DocIcon';
+import { moveDocument, deleteDocument, uploadDocuments, renameDocument, setDocumentIcon, setDocumentTags, isPinned, renameFolder, loadSavedFolders, saveFolders, cleanFolderName, docIcon, visibleTags, isPdfDoc } from '@/lib/library/actions';
+import LibraryFolders from '@/components/study/LibraryFolders';
+import HighlightsView from '@/components/study/HighlightsView';
+import TutorPage from '@/components/study/TutorPage';
+import { setAccountKey } from '@/lib/study/source';
+import { rebuildHighlightIndex, setReaderPage } from '@/lib/library/highlights';
+import { recordOpen, recentOpens, getCover, loadView, saveView, type LibView } from '@/lib/library/prefs';
+import { pickAndSyncObsidianVault, syncNotesFromFileList } from '@/lib/obsidian/vault-sync';
 import { GEMINI_MODELS } from '@/components/modals/SettingsModal';
 import dynamic from 'next/dynamic';
 
@@ -42,7 +51,7 @@ const NoteViewer = dynamic(() => import('@/components/study/NoteViewer'), {
     </div>
   ),
 });
-const QuizSession = dynamic(() => import('@/components/study/QuizSession'), {
+const StudyPanel = dynamic(() => import('@/components/study/StudyPanel'), {
   ssr: false,
   loading: () => (
     <div className="flex-1 flex items-center justify-center p-8 text-zinc-400 font-mono text-sm animate-pulse">
@@ -165,7 +174,7 @@ export default function Home() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeCategory, setActiveCategory] = useState('default');
-  const [activeTab, setActiveTab] = useState<'home' | 'library' | 'quizzes' | 'lists' | 'today' | 'stats' | 'settings'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'library' | 'quizzes' | 'tutor' | 'lists' | 'today' | 'stats' | 'settings'>('home');
   const [inputText, setInputText] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('todo_input_draft') || '';
@@ -474,9 +483,9 @@ export default function Home() {
   // Settings
   const [bgTheme, setBgTheme] = useState(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('vibe_bgTheme') || localStorage.getItem('guest_bgTheme') || 'bg-[#F3EEE3]';
+      return localStorage.getItem('vibe_bgTheme') || localStorage.getItem('guest_bgTheme') || 'bg-[#080d2a]';
     }
-    return 'bg-[#F3EEE3]';
+    return 'bg-[#080d2a]';
   });
   const [catSettings, setCatSettings] = useState<Record<string, {shape: string, color: string, expression?: string}>>(() => {
     if (typeof window !== 'undefined') {
@@ -514,6 +523,8 @@ export default function Home() {
     return 'center';
   });
   const [settingsLoaded, setSettingsLoaded] = useState(true);
+  const [look, setLook] = useState<'simple' | 'glass'>('simple');
+  useEffect(() => { try { if (localStorage.getItem('vibe_look') === 'glass') setLook('glass'); } catch {} }, []);
 
   // Settings UI transient states
   const [showApiKey, setShowApiKey] = useState(false);
@@ -527,6 +538,8 @@ export default function Home() {
       setTimeout(() => setCopiedCli(false), 2000);
     }
   }, []);
+
+  useEffect(() => { setAccountKey(geminiApiKey); }, [geminiApiKey]);
 
   const handleSaveApiKey = useCallback(() => {
     try {
@@ -555,6 +568,26 @@ export default function Home() {
   const [vaultLoading, setVaultLoading] = useState(false);
   const [libQuery, setLibQuery] = useState('');
   const [libFilter, setLibFilter] = useState<'all' | 'pdf' | 'note'>('all');
+  const [libFolder, setLibFolder] = useState<string>('all');
+  const [libConfirm, setLibConfirm] = useState<ObsidianNoteSummary | null>(null);
+  const [libUndo, setLibUndo] = useState<{ note: ObsidianNoteSummary; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [libHidden, setLibHidden] = useState<string[]>([]);
+  const [libToast, setLibToast] = useState('');
+  const [libSavedFolders, setLibSavedFolders] = useState<string[]>([]);
+  const [libBusy, setLibBusy] = useState('');
+  const [libDrag, setLibDrag] = useState(false);
+  const [libReload, setLibReload] = useState(0);
+  const libFileRef = useRef<HTMLInputElement>(null);
+  const [libView, setLibViewState] = useState<LibView>({ mode: 'list', sort: 'updated' });
+  const [libCoverTick, setLibCoverTick] = useState(0);
+  const [quizBookOpen, setQuizBookOpen] = useState(false);
+  const [libTab, setLibTab] = useState<'docs' | 'highlights'>('docs');
+  const [hlBusy, setHlBusy] = useState(false);
+  const setLibView = (v: Partial<LibView>) => setLibViewState(prev => { const next = { ...prev, ...v }; saveView(next); return next; });
+  const libDirRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (!libToast) return; const t = setTimeout(() => setLibToast(''), 3200); return () => clearTimeout(t); }, [libToast]);
+  useEffect(() => { if (session?.user?.id) setLibSavedFolders(loadSavedFolders(session.user.id)); }, [session?.user?.id]);
+  useEffect(() => { setLibViewState(loadView()); const on = () => setLibCoverTick(t => t + 1); window.addEventListener('vt:cover', on); return () => window.removeEventListener('vt:cover', on); }, []);
   const [libManage, setLibManage] = useState(false);
   const [hoveredHeatmapDay, setHoveredHeatmapDay] = useState<{ date: string; count: number; label: string } | null>(null);
 
@@ -672,7 +705,7 @@ export default function Home() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: 'Vibe Todos',
+          title: 'Shattib',
           body: 'Your mobile push notifications are fully configured!'
         })
       });
@@ -711,11 +744,16 @@ export default function Home() {
 
     // 1. Remote Supabase metadata is the single source of truth across devices
     // Check remote first, fallback to user-scoped localStorage, fallback to initial default
-    let effectiveTheme = meta.bgTheme || localStorage.getItem(prefKey('bgTheme')) || 'bg-[#F3EEE3]';
+    let effectiveTheme = meta.bgTheme || localStorage.getItem(prefKey('bgTheme')) || 'bg-[#080d2a]';
     // One-time switch to the 2026 Paper Notebook redesign (users can pick any old theme again in Settings)
     try {
+      // One-time move to the new default model; a choice made after this is kept.
+      if (!localStorage.getItem('vt_model_38_v1')) {
+        for (const k of ['vibe_todos_gemini_model', 'vibe_gemini_model']) if (localStorage.getItem(k) === 'gemini-3.6-flash') localStorage.setItem(k, 'gemini-3.8-flash');
+        localStorage.setItem('vt_model_38_v1', '1');
+      }
       if (!localStorage.getItem('vt_paper_redesign_v1')) {
-        effectiveTheme = 'bg-[#F3EEE3]';
+        if (!meta.bgTheme) effectiveTheme = 'bg-[#080d2a]'; // new here: Dark Blue + Simple by default
         localStorage.setItem('vt_paper_redesign_v1', '1');
       }
     } catch {}
@@ -947,6 +985,7 @@ export default function Home() {
       return;
     }
     setIsFetchingNote(true);
+    recordOpen(relPath);
     triggerMascot('thinking', 'curieux');
     try {
       const res = await fetch('/api/obsidian/read', {
@@ -983,7 +1022,7 @@ export default function Home() {
       ...selectedNote,
       ...parsed,
       id: selectedNote.id,
-      title: parsed.title || selectedNote.title,
+      title: selectedNote.title || parsed.title,
       folder: selectedNote.folder || parsed.folder,
       relativePath: selectedNote.relativePath || parsed.relativePath,
       rawContent: updatedContent,
@@ -1387,7 +1426,7 @@ export default function Home() {
     const pages: Command[] = [
       { id: 'p-home', label: 'Today', group: 'Pages', run: go('home') },
       { id: 'p-lib', label: 'Library', group: 'Pages', run: go('library') },
-      { id: 'p-quiz', label: 'Quizzes', group: 'Pages', run: go('quizzes') },
+      { id: 'p-quiz', label: 'Study (quiz, flashcards, video)', group: 'Pages', run: go('quizzes') },
       { id: 'p-lists', label: 'All lists', group: 'Pages', keywords: 'tasks todo', run: go('lists') },
       { id: 'p-due', label: 'Due today', group: 'Pages', keywords: 'overdue', run: go('today') },
       { id: 'p-stats', label: 'Progress', group: 'Pages', keywords: 'stats streak', run: go('stats') },
@@ -1452,7 +1491,7 @@ export default function Home() {
       setVaultNotes([]);
       return;
     }
-    if (activeTab === 'stats' || activeTab === 'home' || activeTab === 'quizzes' || activeTab === 'library' || (activeTab === 'lists' && !isListView && activeCatObj?.type === 'study')) {
+    if (activeTab === 'stats' || activeTab === 'home' || activeTab === 'quizzes' || activeTab === 'tutor' || activeTab === 'library' || (activeTab === 'lists' && !isListView && activeCatObj?.type === 'study')) {
       const params = new URLSearchParams();
       params.set('userId', session.user.id);
       if (!vaultNotes.length) setVaultLoading(true);
@@ -1472,7 +1511,7 @@ export default function Home() {
         .finally(() => setVaultLoading(false));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, isListView, activeCatObj?.type, session?.user?.id, libManage]);
+  }, [activeTab, isListView, activeCatObj?.type, session?.user?.id, libManage, libReload]);
 
   // Study Streak Calculation
   const studyStreak = useMemo(() => {
@@ -1516,7 +1555,7 @@ export default function Home() {
 
   // Vault PDFs indexed
   const totalVaultPdfs = useMemo(() => {
-    return vaultNotes.filter(n => n.title.toLowerCase().endsWith('.pdf') || n.relativePath?.toLowerCase().endsWith('.pdf')).length;
+    return vaultNotes.filter(isPdfDoc).length;
   }, [vaultNotes]);
 
   // 90-Day (12-Week) Activity Heatmap
@@ -1759,7 +1798,7 @@ export default function Home() {
 
   if (loadingAuth) {
     // Server and first client render must match: nothing here may depend on localStorage.
-    return <div className="vs-boot" aria-busy="true"><span className="vs-boot-mark">V</span></div>;
+    return <div className="vs-boot" aria-busy="true"><AppLogo size={48} /></div>;
   }
 
   if (!session) {
@@ -1776,15 +1815,11 @@ export default function Home() {
           transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
           className="pn-cover w-full max-w-md bg-white border border-slate-200/80 shadow-[0_20px_50px_rgba(15,23,42,0.08)] rounded-3xl p-8 relative z-10 text-center flex flex-col items-center"
         >
-          {/* Framed Mascot Hero - Sunflower mascot with vibrant blue fill & happy expression */}
-          <div className="relative mb-5 flex items-center justify-center">
-            <div className="absolute inset-0 rounded-full blur-2xl bg-blue-500/20 scale-125 pointer-events-none" />
-            <div className="pn-sticker w-32 h-32 rounded-3xl bg-blue-50/80 border border-blue-100/80 p-2 flex items-center justify-center shadow-md relative overflow-visible cursor-pointer hover:scale-105 active:scale-95 transition-transform duration-200">
-              <BloubMascot keep size={120} state="idle" expression="happy" shape="soleil" color="#3b82f6" isStatic={false} isTyping={false} />
-            </div>
+          <div className="pn-brand">
+            <AppLogo size={76} />
+            <h1 className="pn-cover-title"><Wordmark height={54} /><span className="sr-only">Shattib</span></h1>
+            <p className="pn-brand-latin">Shattib</p>
           </div>
-
-          <h1 className="pn-cover-title text-2xl font-bold tracking-tight text-slate-900 font-display">Vibe Todos</h1>
           
           {authStep === 'email' ? (
             <p className="text-sm text-slate-500 mt-1.5 mb-6 text-center leading-relaxed">
@@ -1809,7 +1844,7 @@ export default function Home() {
 
           {/* Feedback Error Alert */}
           {authError && (
-            <div className="w-full mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs flex items-center gap-2 text-left animate-in fade-in duration-150">
+            <div role="alert" className="auth-error w-full mb-4 px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2 text-left animate-in fade-in duration-150">
               <AlertCircle size={15} className="shrink-0" />
               <span className="leading-snug">{authError}</span>
             </div>
@@ -1896,49 +1931,42 @@ export default function Home() {
           ) : (
             /* Step 2: Segmented PIN Verification Form */
             <form onSubmit={handleVerifyOtp} className="w-full space-y-4 animate-in fade-in zoom-in-95 duration-200">
-              {/* Segmented PIN Code Display (Supports 6 to 8 Digits) */}
+              {/* 8-digit code: fixed boxes in two groups of four, so nothing jumps while typing or pasting */}
               <div className="relative flex justify-center py-1">
                 <input
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={8}
+                  maxLength={12}
                   autoFocus
                   value={authOtpCode}
                   onChange={(e) => {
                     const clean = e.target.value.replace(/[^0-9]/g, '').slice(0, 8);
                     setAuthOtpCode(clean);
                     if (otpDebounceRef.current) clearTimeout(otpDebounceRef.current);
-                    if (clean.length === 6) {
-                      otpDebounceRef.current = setTimeout(() => {
-                        verifyWithFallback(clean);
-                      }, 400);
-                    } else if (clean.length === 8) {
-                      verifyWithFallback(clean);
-                    }
+                    if (clean.length === 8) verifyWithFallback(clean);
+                  }}
+                  onPaste={(e) => {
+                    const clean = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 8);
+                    if (!clean) return;
+                    e.preventDefault();
+                    setAuthOtpCode(clean);
+                    if (clean.length === 8) verifyWithFallback(clean);
                   }}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
-                  aria-label="verification code"
+                  aria-label="8-digit verification code"
                 />
-
-                {/* Individual Segmented Digit Cells (Smoothly adapts 6 or 8 cells) */}
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  {Array.from({ length: authOtpCode.length > 6 ? 8 : 6 }).map((_, idx) => {
+                <div className="otp-cells" aria-hidden>
+                  {Array.from({ length: 8 }).map((_, idx) => {
                     const digit = authOtpCode[idx];
                     const isCurrent = idx === authOtpCode.length;
                     return (
-                      <div
-                        key={idx}
-                        className={`${authOtpCode.length > 6 ? 'w-8 h-12 sm:w-10 sm:h-13 text-lg sm:text-xl' : 'w-10 h-13 sm:w-11 sm:h-14 text-xl sm:text-2xl'} rounded-xl border flex items-center justify-center font-mono font-bold transition-all ${
-                          digit 
-                            ? 'bg-slate-50 border-slate-300 text-slate-900 shadow-sm' 
-                            : isCurrent 
-                            ? 'bg-indigo-50/60 border-indigo-600 ring-2 ring-indigo-600/20 text-indigo-950' 
-                            : 'bg-slate-50/40 border-slate-200 text-slate-300'
-                        }`}
-                      >
-                        {digit || (isCurrent ? <span className="w-0.5 h-5 bg-indigo-600 animate-pulse rounded-full" /> : '·')}
-                      </div>
+                      <Fragment key={idx}>
+                        {idx === 4 && <span className="otp-sep" />}
+                        <div className={`otp-cell ${digit ? 'is-filled' : isCurrent ? 'is-current' : ''}`}>
+                          {digit || (isCurrent ? <span className="otp-caret" /> : '')}
+                        </div>
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -1947,7 +1975,7 @@ export default function Home() {
               {/* Direct Magic Link Helper Note */}
               <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 pt-0.5">
                 <ExternalLink size={13} className="text-indigo-600 shrink-0" />
-                <span>Or click the direct sign-in link inside your email</span>
+                <span>Or use the sign-in link in the email</span>
               </div>
 
               {/* Remember this device toggle */}
@@ -1980,7 +2008,7 @@ export default function Home() {
               {/* Primary Verify Button */}
               <button
                 type="submit"
-                disabled={authLoading || authOtpCode.length < 6}
+                disabled={authLoading || authOtpCode.length < 8}
                 className="pn-stamp w-full py-3.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-sm transition-all duration-150 active:scale-[0.98] flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <ShieldCheck size={16} />
@@ -2006,7 +2034,7 @@ export default function Home() {
                   type="button"
                   disabled={authCooldown > 0 || authLoading}
                   onClick={() => handleSendOtp()}
-                  className="text-indigo-600 hover:text-indigo-700 hover:underline disabled:opacity-40 disabled:no-underline transition-colors font-medium"
+                  className="auth-resend hover:underline disabled:no-underline transition-colors font-medium"
                 >
                   {authCooldown > 0 ? `Resend in ${authCooldown}s` : 'Resend code'}
                 </button>
@@ -2034,7 +2062,7 @@ export default function Home() {
               onClick={e => e.stopPropagation()}
             >
               <div className="flex justify-between items-center mb-4">
-                <h2 className="text-lg font-bold text-white">Download Vibe Todos</h2>
+                <h2 className="text-lg font-bold text-white">Download Shattib</h2>
                 <button 
                   onClick={() => setShowDownloadMenu(false)} 
                   className="p-1.5 rounded-full bg-white/5 text-zinc-400 hover:text-white"
@@ -2160,11 +2188,11 @@ export default function Home() {
           <h3 className="text-sm font-semibold truncate">{selectedNote.title}</h3>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 w-full h-full min-h-0 divide-y lg:divide-y-0 lg:divide-x divide-[var(--theme-border)] overflow-hidden">
-          <div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
+          {quizBookOpen && (<div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
             <NoteViewer note={selectedNote} isDark={isDark} isLoading={isFetchingNote} hideTopHeader={true} apiKey={geminiApiKey} triggerMascot={triggerMascot} onUpdateNote={handleUpdateNote} mascotShape={mascotShape} mascotColor={mascotColor} />
-          </div>
-          <div className="lg:col-span-5 h-full flex flex-col overflow-hidden min-h-0">
-            <QuizSession note={selectedNote} apiKey={geminiApiKey} isDark={isDark} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
+          </div>)}
+          <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0`}>
+            <StudyPanel note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onOpenSource={openSourcePage} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
           </div>
         </div>
       </div>
@@ -2195,15 +2223,106 @@ export default function Home() {
   const vsWeek = heatmapData.weeks.flat().slice(-7);
   const vsWeekMax = Math.max(1, ...vsWeek.map(d => d.count));
   const vsWords = vaultNotes.reduce((sum, n) => sum + (n.wordCount || 0), 0);
-  const vsIsPdf = (n: { tags?: string[]; relativePath?: string }) => !!(n.tags?.includes('pdf') || n.relativePath?.toLowerCase().endsWith('.pdf'));
+  const libMove = async (n: ObsidianNoteSummary, folder: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.folder;
+    setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, folder } : x));
+    try { await moveDocument(n, folder, uid); setLibToast(`Moved to ${folder}`); }
+    catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, folder: before } : x)); setLibToast(`Couldn't move it: ${err.message || 'try again'}`); }
+  };
+  const libDelete = (n: ObsidianNoteSummary) => {
+    const uid = session?.user?.id; if (!uid) return;
+    setLibConfirm(null);
+    setLibHidden(h => [...h, n.id]);
+    if (libUndo) clearTimeout(libUndo.timer);
+    // Nothing is removed until the undo window closes; closing the tab before then keeps the file.
+    const timer = setTimeout(async () => {
+      setLibUndo(u => (u && u.note.id === n.id ? null : u));
+      try { await deleteDocument(n, uid); setVaultNotes(list => list.filter(x => x.id !== n.id)); }
+      catch (err: any) { setLibToast(`Couldn't delete it: ${err.message || 'try again'}`); }
+      finally { setLibHidden(h => h.filter(id => id !== n.id)); }
+    }, 6000);
+    setLibUndo({ note: n, timer });
+  };
+  const libUndoDelete = () => {
+    if (!libUndo) return;
+    clearTimeout(libUndo.timer);
+    setLibHidden(h => h.filter(id => id !== libUndo.note.id));
+    setLibUndo(null);
+  };
+  const libUpload = async (files: File[]) => {
+    const uid = session?.user?.id; if (!uid || !files.length) return;
+    const folder = libFolder === 'all' ? 'Documents' : libFolder;
+    setLibBusy(`Uploading ${files.length === 1 ? files[0].name : files.length + ' files'}…`);
+    try {
+      const res = await uploadDocuments(files, { userId: uid, folder, existing: vaultNotes, onProgress: p => p.total > 1 && p.current && setLibBusy(`Uploading ${p.done + 1} of ${p.total}: ${p.current}`) });
+      setLibReload(n => n + 1);
+      setLibToast(res.failed.length ? `${res.added} uploaded. Couldn't upload ${res.failed.map(f => f.name).join(', ')}: ${res.failed[0].error}` : `${res.added === 1 ? 'Uploaded' : `Uploaded ${res.added} files`} to ${folder}`);
+    } finally { setLibBusy(''); }
+  };
+  const libSync = async (fileList?: FileList) => {
+    const uid = session?.user?.id; if (!uid) return;
+    if (!fileList && !(window as any).showDirectoryPicker) { libDirRef.current?.click(); return; }
+    setLibBusy('Syncing your vault…');
+    try {
+      const progress = (p: any) => p?.totalCount && setLibBusy(`Syncing ${p.uploadedCount || 0} of ${p.totalCount} notes…`);
+      if (fileList) await syncNotesFromFileList(fileList, uid, progress); else await pickAndSyncObsidianVault(uid, progress);
+      setLibReload(n => n + 1); setLibToast('Vault synced');
+    } catch (err: any) { if (err?.name !== 'AbortError') setLibToast(`Sync stopped: ${err?.message || 'try again'}`); }
+    finally { setLibBusy(''); }
+  };
+  const libCreateFolder = (name: string) => {
+    const uid = session?.user?.id; const f = cleanFolderName(name); if (!uid || !f) return;
+    const next = [...libSavedFolders, f]; setLibSavedFolders(next); saveFolders(uid, next); setLibFolder(f); setLibToast(`Folder “${f}” created. Upload or move documents into it.`);
+  };
+  const libRenameFolder = async (from: string, to: string) => {
+    const uid = session?.user?.id; const t = cleanFolderName(to); if (!uid || !t || t === from) return;
+    setLibBusy(`Renaming ${from}…`);
+    try {
+      await renameFolder(vaultNotes, from, t, uid);
+      const next = libSavedFolders.map(f => (f === from || f.startsWith(from + '/') ? t + f.slice(from.length) : f)); setLibSavedFolders(next); saveFolders(uid, next);
+      setVaultNotes(list => list.map(n => { const f = n.folder || 'Root'; return f === from || f.startsWith(from + '/') ? { ...n, folder: t + f.slice(from.length) } : n; }));
+      if (libFolder === from) setLibFolder(t);
+      setLibToast(`Renamed to ${t}`);
+    } catch (err: any) { setLibToast(`Couldn't rename: ${err?.message || 'try again'}`); setLibReload(n => n + 1); }
+    finally { setLibBusy(''); }
+  };
+  const libRemoveFolder = (name: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const next = libSavedFolders.filter(f => f !== name); setLibSavedFolders(next); saveFolders(uid, next); if (libFolder === name) setLibFolder('all');
+  };
+  const libRename = async (n: ObsidianNoteSummary, title: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.title; setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, title } : x));
+    try { await renameDocument(n, title, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, title: before } : x)); setLibToast(`Couldn't rename: ${err?.message || 'try again'}`); }
+  };
+  const libTogglePin = async (n: ObsidianNoteSummary) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.tags; const tags = isPinned(n) ? (n.tags || []).filter(t => t !== 'pinned') : [...(n.tags || []), 'pinned'];
+    setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags } : x));
+    try { await setDocumentTags(n, tags, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags: before } : x)); setLibToast(`Couldn't pin it: ${err?.message || 'try again'}`); }
+  };
+  const libSetIcon = async (n: ObsidianNoteSummary, icon: string) => {
+    const uid = session?.user?.id; if (!uid) return;
+    const before = n.tags; const tags = [...visibleTags(n), ...(icon ? [`icon:${icon}`] : [])];
+    setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags } : x));
+    try { await setDocumentIcon(n, icon, uid); } catch (err: any) { setVaultNotes(list => list.map(x => x.id === n.id ? { ...x, tags: before } : x)); setLibToast(`Couldn't change the icon: ${err?.message || 'try again'}`); }
+  };
+  const vsIsPdf = isPdfDoc;
+  function openSourcePage(path: string, page: number) {
+    const n = vaultNotes.find(x => x.relativePath === path);
+    if (!n) return;
+    setReaderPage([n.id, n.relativePath], page);
+    vsOpen(n, 'library');
+  }
   const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); handleSelectNote(n); };
   const vsCatName = (id?: string) => categories.find(c => c.id === id)?.name || '';
   const vsDocRow = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => (
     <button key={n.id} className="vs-row" onClick={() => vsOpen(n, tab, quiz)}>
-      <span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span>
+      <FileText size={24} strokeWidth={1.6} className={`vs-doc-line ${vsIsPdf(n) ? 'is-pdf' : ''}`} aria-label={vsIsPdf(n) ? 'PDF' : 'Note'} />
       <span className="vs-row-main"><span className="vs-row-title">{n.title}</span>
         <span className="vs-row-sub">{[n.folder, n.wordCount ? `${n.wordCount.toLocaleString()} words` : '', n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ')}</span></span>
-      <span className="vs-row-act">{quiz ? (locale === 'ar' ? 'اختبرني' : 'Quiz me') : (locale === 'ar' ? 'فتح' : 'Open')}</span>
+      <span className="vs-row-act">{quiz ? (locale === 'ar' ? 'ادرس' : 'Study') : (locale === 'ar' ? 'فتح' : 'Open')}</span>
     </button>
   );
 
@@ -2212,8 +2331,8 @@ export default function Home() {
       {/* Desktop sidebar (Notion-style); phones use the bottom tab bar */}
       <aside className="vs-side" aria-label="Main">
         <div className="vs-side-brand">
-          <span className="vs-side-logo" aria-hidden="true">V</span>
-          <span className="vs-side-name">Vibe Study</span>
+          <AppLogo size={26} />
+          <Wordmark height={22} className="vs-side-word" />
         </div>
         <button className="vs-side-search" onClick={() => window.dispatchEvent(new Event('vs:palette'))}>
           <Search size={15} /><span>{locale === 'ar' ? 'بحث' : 'Search'}</span><kbd>Ctrl K</kbd>
@@ -2222,7 +2341,8 @@ export default function Home() {
           {([
             ['home', <Clock key="i" size={16} />, locale === 'ar' ? 'اليوم' : 'Today'],
             ['library', <LibraryIcon key="i" size={16} />, locale === 'ar' ? 'المكتبة' : 'Library'],
-            ['quizzes', <Brain key="i" size={16} />, locale === 'ar' ? 'اختبارات' : 'Quizzes'],
+            ['quizzes', <Sparkles key="i" size={16} />, locale === 'ar' ? 'دراسة' : 'Study'],
+            ['tutor', <GraduationCap key="i" size={16} />, locale === 'ar' ? 'المدرّس' : 'Tutor'],
             ['lists', <ListTodo key="i" size={16} />, locale === 'ar' ? 'المهام' : 'Tasks'],
             ['stats', <BarChart3 key="i" size={16} />, locale === 'ar' ? 'التقدم' : 'Progress'],
           ] as const).map(([id, icon, label]) => (
@@ -2497,6 +2617,17 @@ export default function Home() {
 
                 <section id="st-look" className="st-sec">
                   <header><h2>{ar ? 'المظهر' : 'Appearance'}</h2><p>{ar ? 'السمة تغيّر الألوان فقط. التصميم نفسه في كل مكان.' : 'A theme only changes colours; every screen keeps the same layout.'} <b>{themeName}</b></p></header>
+                  <div className="st-row">
+                    <div><b>{ar ? 'الشكل' : 'Style'}</b><p>{ar ? 'بسيط: مسطّح وهادئ. زجاجي: أسطح شفافة وخلفية ملوّنة.' : 'Simple is flat and quiet. Glass adds frosted panels and a coloured backdrop.'}</p></div>
+                    <div className="st-seg" role="radiogroup" aria-label="Style">
+                      {(['simple', 'glass'] as const).map(v => (
+                        <button key={v} type="button" role="radio" aria-checked={look === v} className={look === v ? 'is-on' : ''}
+                          onClick={() => { setLook(v); try { localStorage.setItem('vibe_look', v); } catch {} if (v === 'glass') document.documentElement.setAttribute('data-look', 'glass'); else document.documentElement.removeAttribute('data-look'); }}>
+                          {v === 'simple' ? (ar ? 'بسيط' : 'Simple') : (ar ? 'زجاجي' : 'Glass')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="st-seg" role="tablist">
                     {THEME_CATEGORIES.map(cat => <button key={cat} type="button" role="tab" aria-selected={themeCategory === cat} className={themeCategory === cat ? 'is-on' : ''} onClick={() => setThemeCategory(cat)}>{getLocalizedThemeCategory(cat, locale)}</button>)}
                   </div>
@@ -2548,7 +2679,7 @@ export default function Home() {
                   </div>
                   <div className="st-field">
                     <div className="st-field-head"><span>{ar ? 'النموذج' : 'Model'}</span><em>{ar ? 'للأسئلة والإجابات' : 'Used for quizzes and answers'}</em></div>
-                    <select className="st-select" defaultValue={typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.6-flash') : 'gemini-3.6-flash'}
+                    <select className="st-select" defaultValue={typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || 'gemini-3.8-flash') : 'gemini-3.8-flash'}
                       onChange={(e) => { try { localStorage.setItem('vibe_todos_gemini_model', e.target.value); } catch {} }}>
                       {GEMINI_MODELS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
@@ -2665,49 +2796,141 @@ export default function Home() {
         ) : activeTab === 'library' ? (
           studyReader || (() => {
             const q = libQuery.trim().toLowerCase();
-            const rows = [...vaultNotes]
+            const visible = vaultNotes.filter(n => !libHidden.includes(n.id));
+            const folders = Array.from(new Set([...visible.map(n => n.folder || 'Root'), ...libSavedFolders])).sort((a, b) => a.localeCompare(b));
+            const rows: ObsidianNoteSummary[] = [...visible]
+              .filter(n => libFolder === 'all' || (n.folder || 'Root') === libFolder)
               .filter(n => libFilter === 'all' || (libFilter === 'pdf' ? vsIsPdf(n) : !vsIsPdf(n)))
-              .filter(n => !q || n.title.toLowerCase().includes(q) || (n.folder || '').toLowerCase().includes(q) || (n.tags || []).some(tg => tg.toLowerCase().includes(q)))
-              .sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0));
+              .filter(n => !q || n.title.toLowerCase().includes(q) || (n.folder || '').toLowerCase().includes(q) || (n.tags || []).some(tg => tg.toLowerCase().includes(q)));
+            const opened = recentOpens(); const openedAt = (n: ObsidianNoteSummary) => opened.find(r => r.path === n.relativePath)?.at || 0;
+            const cmp: Record<LibView['sort'], (a: ObsidianNoteSummary, b: ObsidianNoteSummary) => number> = {
+              updated: (a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0),
+              name: (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }),
+              size: (a, b) => (b.wordCount || 0) - (a.wordCount || 0),
+              opened: (a, b) => openedAt(b) - openedAt(a),
+            };
+            rows.sort((a, b) => (Number(isPinned(b)) - Number(isPinned(a))) || cmp[libView.sort](a, b));
+            const recents = libTab === 'docs' && libFolder === 'all' && !q ? opened.map(r => visible.find(n => n.relativePath === r.path)).filter(Boolean).slice(0, 6) as ObsidianNoteSummary[] : [];
+            void libCoverTick;
+            const fromLibMenu = (e: React.SyntheticEvent) => !!(e.target as Element).closest?.('.lb-menu-wrap, .lb-card-menu, .ls-menu');
+            const docMenu = (n: ObsidianNoteSummary) => <LibraryRowMenu title={n.title.replace(/\.pdf$/i, '')} folder={n.folder || 'Root'} folders={folders} icon={docIcon(n)} pinned={isPinned(n)} onPin={() => libTogglePin(n)} onMove={f => libMove(n, f)} onRename={t => libRename(n, t)} onIcon={i => libSetIcon(n, i)} onDelete={() => setLibConfirm(n)} />;
+            const cover = (n: ObsidianNoteSummary) => { const c = vsIsPdf(n) ? getCover(n.relativePath) : null; return c ? <img src={c} alt="" loading="lazy" /> : <span className="lb-cover-ph">{parseDocIcon(docIcon(n)) ? <DocBadge value={docIcon(n)} size={56} /> : (vsIsPdf(n) ? 'PDF' : 'MD')}</span>; };
             return (
-              <div className="vs-page">
+              <div className="vs-page lb-page"
+                onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setLibDrag(true); } }}
+                onDragLeave={e => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) setLibDrag(false); }}
+                onDrop={e => { e.preventDefault(); setLibDrag(false); libUpload(Array.from(e.dataTransfer.files)); }}>
+                {libDrag && <div className="lb-drop" aria-hidden><div>Drop PDFs to upload to <b>{libFolder === 'all' ? 'Documents' : libFolder}</b></div></div>}
                 <header className="vs-head">
-                  <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p></div>
-                  <button className={`vs-btn ${libManage ? '' : 'is-primary'}`} onClick={() => setLibManage(v => !v)}>{libManage ? 'Done' : <><Plus size={14} /> Upload or sync</>}</button>
+                  <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p>
+                    <div className="lb-tabs" role="tablist" aria-label="Library view">
+                      <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>Documents</button>
+                      <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>Highlights &amp; notes</button>
+                    </div>
+                  </div>
+                  <div className="lb-head-actions">
+                    <button className="vs-btn" onClick={() => libSync()} disabled={!!libBusy} title="Bring in the Markdown notes from an Obsidian vault folder on this device">Sync vault folder</button>
+                    <button className="vs-btn is-primary" onClick={() => libFileRef.current?.click()} disabled={!!libBusy}><Plus size={14} /> Upload PDF{libFolder !== 'all' ? <span className="lb-upload-to"> to {libFolder}</span> : ''}</button>
+                  </div>
+                  <input ref={libFileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; libUpload(f); }} />
+                  <input ref={libDirRef} type="file" hidden multiple {...({ webkitdirectory: '', directory: '' } as any)} onChange={e => { const fl = e.target.files; if (fl && fl.length) libSync(fl); e.target.value = ''; }} />
                 </header>
-                {libManage ? (
-                  <div className="vs-panel vs-explorer"><NoteExplorer userId={session?.user?.id} onSelectNote={(n) => { setShowQuizSession(false); handleSelectNote(n); }} isDark={isDark} /></div>
-                ) : (
+                {false ? null : (
                   <>
                     <div className="vs-toolbar">
-                      <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder="Search by name, folder or tag" aria-label="Search library" /></div>
+                      <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder={libTab === 'docs' ? "Search by name, folder or tag" : "Search highlights and notes"} aria-label="Search library" /></div>
+                      {libTab === 'docs' && <>
                       <div className="vs-seg" role="tablist">
                         {(['all', 'pdf', 'note'] as const).map(f => <button key={f} role="tab" aria-selected={libFilter === f} className={libFilter === f ? 'is-on' : ''} onClick={() => setLibFilter(f)}>{f === 'all' ? 'All' : f === 'pdf' ? 'PDFs' : 'Notes'}</button>)}
                       </div>
+                      <label className="lb-sort">Sort
+                        <select value={libView.sort} onChange={e => setLibView({ sort: e.target.value as LibView['sort'] })} aria-label="Sort documents">
+                          <option value="updated">Last updated</option><option value="opened">Last opened</option><option value="name">Name</option><option value="size">Longest first</option>
+                        </select>
+                      </label>
+                      <div className="vs-seg" role="tablist" aria-label="View">
+                        <button role="tab" aria-selected={libView.mode === 'list'} className={libView.mode === 'list' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'list' })}>List</button>
+                        <button role="tab" aria-selected={libView.mode === 'grid'} className={libView.mode === 'grid' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'grid' })}>Grid</button>
+                      </div>
+                      </>}
                     </div>
+                    {recents.length > 0 && (
+                      <section className="lb-recents" aria-label="Recently opened">
+                        <h2>Recently opened</h2>
+                        <div className="lb-recent-row">
+                          {recents.map(n => (
+                            <button key={n.id} className="lb-recent" onClick={() => vsOpen(n, 'library')} title={n.title}>
+                              <span className="lb-cover">{cover(n)}</span><span className="lb-recent-t" dir="auto">{n.title.replace(/\.pdf$/i, '')}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                    <LibraryFolders total={visible.length} active={libFolder} onSelect={setLibFolder}
+                      folders={folders.map(f => ({ name: f, count: visible.filter(n => (n.folder || 'Root') === f).length }))}
+                      onCreate={libCreateFolder} onRename={libRenameFolder} onRemove={libRemoveFolder} />
+                    {libTab === 'highlights' ? (
+                      <HighlightsView folder={libFolder} query={libQuery} busy={hlBusy}
+                        onRebuild={session?.user?.id ? async () => { setHlBusy(true); try { await rebuildHighlightIndex(session.user.id, vaultNotes); } finally { setHlBusy(false); } } : undefined}
+                        onOpen={item => { const n = vaultNotes.find(x => x.relativePath === item.path); if (!n) { setLibToast('That document is no longer in your library'); return; } setReaderPage([n.id, n.relativePath], item.page); vsOpen(n, 'library'); }} />
+                    ) : libView.mode === 'grid' && rows.length > 0 ? (
+                      <div className="lb-grid">
+                        {rows.map(n => (
+                          <div key={n.id} className="lb-card" role="button" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
+                            <span className="lb-cover">{cover(n)}</span>
+                            <div className="lb-card-meta">
+                              <b dir="auto" className="lb-card-name"><DocBadge value={docIcon(n)} size={20} />{n.title.replace(/\.pdf$/i, '')}</b>
+                              <span>{isPinned(n) && <Pin size={11} strokeWidth={2.2} className="lb-pin-inline" aria-label="Pinned" />}{n.folder || 'Root'}{n.wordCount ? ` · ${n.wordCount.toLocaleString()} words` : ''}</span>
+                            </div>
+                            <div className="lb-card-menu" onClick={e => e.stopPropagation()}>{docMenu(n)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
                     <div className="vs-table" role="table">
-                      <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span></div>
+                      <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span><span aria-hidden /></div>
                       {vaultLoading && !vaultNotes.length ? Array.from({ length: 5 }).map((_, k) => <div key={k} className="vs-tr vs-skel" role="row"><span /><span /><span /><span /></div>) :
                         rows.length ? rows.map(n => (
-                          <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={() => vsOpen(n, 'library')} onKeyDown={e => { if (e.key === 'Enter') vsOpen(n, 'library'); }}>
-                            <span className="vs-name"><span className={`vs-doc ${vsIsPdf(n) ? 'is-pdf' : ''}`}>{vsIsPdf(n) ? 'PDF' : 'MD'}</span><b>{n.title.replace(/\.pdf$/i, '')}</b>
-                              <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }}>Quiz</button></span>
+                          <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
+                            <span className="vs-name">{parseDocIcon(docIcon(n)) ? <DocBadge value={docIcon(n)} size={28} /> : <FileText size={24} strokeWidth={1.6} className={`vs-doc-line ${vsIsPdf(n) ? 'is-pdf' : ''}`} aria-label={vsIsPdf(n) ? 'PDF' : 'Note'} />}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>{isPinned(n) && <span className="lb-pin" title="Pinned"><Pin size={13} strokeWidth={2} aria-label="Pinned" /></span>}
+                              <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }} title="Quiz, flashcards and video overview">Study</button></span>
                             <span className="vs-muted">{n.folder || '—'}</span>
                             <span className="vs-num vs-muted">{n.wordCount ? n.wordCount.toLocaleString() : '—'}</span>
                             <span className="vs-num vs-muted">{n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</span>
+                            {docMenu(n)}
                           </div>
-                        )) : <div className="vs-empty">{vaultNotes.length ? 'Nothing matches that search.' : <>No documents yet. <button onClick={() => setLibManage(true)}>Upload a PDF or sync your vault</button>.</>}</div>}
+                        )) : <div className="vs-empty">{vaultNotes.length ? (libFolder !== 'all' && !libQuery ? <>This folder is empty. Drop PDFs here, <button onClick={() => libFileRef.current?.click()}>upload</button>, or move documents in from their “…” menu.</> : 'Nothing matches that search.') : <>No documents yet. Drop PDFs anywhere on this page or <button onClick={() => libFileRef.current?.click()}>upload a PDF</button>.</>}</div>}
                     </div>
+                    )}
                   </>
+                )}
+                {libConfirm && (
+                  <div className="lb-scrim" onClick={() => setLibConfirm(null)}>
+                    <div className="lb-dialog" role="alertdialog" aria-modal="true" aria-labelledby="lb-del-title" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') setLibConfirm(null); }}>
+                      <h2 id="lb-del-title">Delete “{libConfirm.title.replace(/\.pdf$/i, '')}”?</h2>
+                      <p>{vsIsPdf(libConfirm) ? 'The PDF, its highlights and its page notes will be removed.' : 'The note and everything in it will be removed.'} You can undo for a few seconds.</p>
+                      <div className="lb-dialog-actions">
+                        <button className="vs-btn" autoFocus onClick={() => setLibConfirm(null)}>Cancel</button>
+                        <button className="vs-btn lb-danger" onClick={() => libDelete(libConfirm)}>Delete</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {(libUndo || libToast || libBusy) && (
+                  <div className="lb-toast" role="status">
+                    {libBusy ? <><span className="lb-spin" aria-hidden /><span>{libBusy}</span></> : libUndo ? <><span>Deleted “{libUndo.note.title.replace(/\.pdf$/i, '')}”</span><button onClick={libUndoDelete}>Undo</button></> : <span>{libToast}</span>}
+                  </div>
                 )}
               </div>
             );
           })()
+        ) : activeTab === 'tutor' ? (
+          studyReader || <TutorPage notes={vaultNotes.filter(n => !libHidden.includes(n.id))} apiKey={geminiApiKey} onOpenSource={openSourcePage} onOpenSettings={() => setActiveTab('settings')} />
         ) : activeTab === 'quizzes' ? (
           studyReader || (
             <div className="vs-page space-y-6">
-              <header className="vs-head"><div><h1 className="vs-h1">Quizzes</h1><p className="vs-lede">Pick a note or PDF. Gemini writes the questions, you answer, and every answer comes with an explanation.</p></div></header>
-              {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">Add your Gemini API key in <button onClick={() => setActiveTab('settings')}>Settings</button> to make quizzes.</div></div>}
+              <header className="vs-head"><div><h1 className="vs-h1">{locale === 'ar' ? 'دراسة' : 'Study'}</h1><p className="vs-lede">{locale === 'ar' ? 'اختار ملف، وبعدها: اختبار، أو بطاقات مراجعة بتتكرر بوقتها، أو فيديو قصير بصوت بشرحلك الملف.' : 'Pick a document, then take a quiz, review flashcards that come back at the right time, or watch a short narrated video that explains it.'}</p></div></header>
+              {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">Add your Gemini API key in <button onClick={() => setActiveTab('settings')}>Settings</button> to use the study tools.</div></div>}
               <div className="vs-panel">{vaultNotes.length ? [...vaultNotes].sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0)).map(n => vsDocRow(n, 'quizzes', true)) : <div className="vs-empty">No documents yet. Add some in <button onClick={() => setActiveTab('library')}>Library</button>.</div>}</div>
             </div>
           )
@@ -2804,7 +3027,7 @@ export default function Home() {
                     {/* Responsive Dual-Pane Container */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 w-full h-full min-h-0 divide-y lg:divide-y-0 lg:divide-x divide-[var(--theme-border)] overflow-hidden">
                       {/* Left Pane: Visual PDF Document Viewer (58% width on desktop) */}
-                      <div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
+                      {quizBookOpen && (<div className="lg:col-span-7 h-full flex flex-col p-2 sm:p-4 overflow-hidden min-h-0">
                         <NoteViewer
                           note={selectedNote}
                           isDark={isDark}
@@ -2816,14 +3039,17 @@ export default function Home() {
                           mascotShape={heroShape}
                           mascotColor={heroColor}
                         />
-                      </div>
+                      </div>)}
 
                       {/* Right Pane: AI Interactive Quiz (42% width on desktop) */}
-                      <div className="lg:col-span-5 h-full flex flex-col overflow-hidden min-h-0 bg-[var(--theme-surface-subtle)]">
-                        <QuizSession
+                      <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0 bg-[var(--theme-surface-subtle)]`}>
+                        <StudyPanel
                           note={selectedNote}
                           apiKey={geminiApiKey}
                           isDark={isDark}
+                          bookOpen={quizBookOpen}
+                          onBookOpenChange={setQuizBookOpen}
+                          onOpenSource={openSourcePage}
                           onClose={() => setShowQuizSession(false)}
                           triggerMascot={triggerMascot}
                         />
@@ -2957,7 +3183,8 @@ export default function Home() {
               {([
                 ['home', <Clock key="i" size={18} />, locale === 'ar' ? 'اليوم' : 'Today', () => { setActiveTab('home'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['library', <LibraryIcon key="i" size={18} />, locale === 'ar' ? 'المكتبة' : 'Library', () => { setActiveTab('library'); setSelectedNote(null); setShowQuizSession(false); }],
-                ['quizzes', <Brain key="i" size={18} />, locale === 'ar' ? 'اختبارات' : 'Quizzes', () => { setActiveTab('quizzes'); setSelectedNote(null); setShowQuizSession(false); }],
+                ['quizzes', <Sparkles key="i" size={18} />, locale === 'ar' ? 'دراسة' : 'Study', () => { setActiveTab('quizzes'); setSelectedNote(null); setShowQuizSession(false); }],
+                ['tutor', <GraduationCap key="i" size={18} />, locale === 'ar' ? 'المدرّس' : 'Tutor', () => { setActiveTab('tutor'); setSelectedNote(null); setShowQuizSession(false); }],
                 ['lists', <ListTodo key="i" size={18} />, locale === 'ar' ? 'المهام' : 'Tasks', () => { setActiveTab('lists'); setIsListView(true); setSelectedNote(null); }],
                 ['stats', <BarChart3 key="i" size={18} />, locale === 'ar' ? 'التقدم' : 'Progress', () => setActiveTab('stats')],
               ] as const).map(([id, icon, label, go]) => {
@@ -3034,7 +3261,7 @@ export default function Home() {
           <div className={`rounded-3xl p-7 max-w-sm w-full shadow-2xl animate-pop-in ${isDark ? 'bg-slate-900 border border-slate-800 text-slate-100' : 'bg-white text-gray-900'}`}
             onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">Download Vibe Todos</h2>
+              <h2 className="text-lg font-bold">Download Shattib</h2>
               <button onClick={() => setShowDownloadMenu(false)} className={`p-1.5 rounded-full ${isDark ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-gray-100 text-gray-400 hover:text-gray-700'}`}><X size={18}/></button>
             </div>
             

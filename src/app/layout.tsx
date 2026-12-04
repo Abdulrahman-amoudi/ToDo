@@ -51,7 +51,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 const readFont = Charis_SIL({ variable: "--font-read", weight: ["400", "700"], subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Vibe Todos",
+  title: "Shattib · شطّب",
   description: "A premium AI-powered todo app.",
   manifest: "/manifest.json",
 };
@@ -77,7 +77,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     break;
                   }
                 }
-                if (!theme || !localStorage.getItem('vt_paper_redesign_v1')) theme = 'bg-[#F3EEE3]';
+                if (!theme) theme = 'bg-[#080d2a]';
                 if (theme && theme !== 'minimal') {
                   document.documentElement.classList.add('dark');
                   document.documentElement.setAttribute('data-theme', theme);
@@ -91,6 +91,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   if (vars && theme !== 'bg-[#F3EEE3]') for (const k in vars) document.documentElement.style.setProperty(k, vars[k]);
                 } catch (e) {}
 
+                if (localStorage.getItem('vibe_look') === 'glass') document.documentElement.setAttribute('data-look', 'glass');
+
                 let lang = localStorage.getItem('vibe_language');
                 document.documentElement.setAttribute('dir', 'ltr');
                 if (lang === 'ar' || (!lang && (navigator.language || '').toLowerCase().startsWith('ar'))) {
@@ -102,7 +104,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 }
               } catch (e) {
                 document.documentElement.classList.add('dark');
-                document.documentElement.setAttribute('data-theme', 'bg-[#F3EEE3]');
+                document.documentElement.setAttribute('data-theme', 'bg-[#080d2a]');
               }
             `,
           }}

@@ -18,6 +18,10 @@ export interface QuizQuestion {
   difficulty: QuizDifficulty;
   imageUrl?: string;
   imageCaption?: string;
+  /** Page the answer comes from. */
+  page?: number;
+  /** Page of the picture a picture question is about; the app shows that page next to the question. */
+  figurePage?: number;
 }
 
 export interface QuizConfig {

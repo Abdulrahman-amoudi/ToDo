@@ -222,6 +222,12 @@ export default function NoteViewer({
     };
   }, [triggerSave]);
 
+  // A saved edit comes back as a new note.bodyContent: keep editing, just take the saved text if nothing newer is pending.
+  useEffect(() => {
+    if (!isDirtyRef.current) setEditContent(note?.bodyContent || '');
+  }, [note?.bodyContent]);
+
+  // Opening a different note resets the reader.
   useEffect(() => {
     setEditContent(note?.bodyContent || '');
     isDirtyRef.current = false;
@@ -233,7 +239,8 @@ export default function NoteViewer({
     if (note) {
       setScratchContent(localStorage.getItem(`scratch_${note.id}`) || '');
     }
-  }, [note?.id, note?.bodyContent]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note?.id]);
 
   const handleScratchChange = (val: string) => {
     setScratchContent(val);
@@ -638,8 +645,8 @@ export default function NoteViewer({
               </button>
             )}
             {onStartQuiz && (
-              <button type="button" className="rd-btn" onClick={() => onStartQuiz(note)} title="Quiz yourself on this document">
-                Quiz me
+              <button type="button" className="rd-btn" onClick={() => onStartQuiz(note)} title="Quiz, flashcards and a video overview of this document">
+                <Sparkles size={14} /> Study
               </button>
             )}
             <div className="rd-more">
