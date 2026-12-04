@@ -6,7 +6,7 @@
  */
 
 export const langRule = (isArabic: boolean) => isArabic
-  ? `Write in clear Modern Standard Arabic (فصحى معاصرة واضحة), the way a good teacher explains: short sentences, no stiff literal translation. Keep technical terms, symbols, units and formulas exactly as in the source; wrap formulas and units in backticks, e.g. \`P = V × I\`, \`75 W\`.`
+  ? `Write in clear Modern Standard Arabic (فصحى معاصرة واضحة), the way a good teacher explains: short sentences, no stiff literal translation. Keep technical terms, symbols, units and formulas exactly as in the source; wrap formulas and units in backticks, e.g. \`P = V × I\`, \`75 W\`. Spell every Arabic word correctly (hamzas, ة/ه, ى/ي) and quote examples from the book exactly as printed, with their tashkeel where it matters. Each question must stand on its own: name the rule or the text it is about.`
   : `Write in the language of the source document. If the document is in Arabic, write in clear Modern Standard Arabic. Keep technical terms, symbols and formulas exactly as in the source.`;
 
 export const GROUNDING = `Use only the document text you are given. Do not add facts from outside it, even if you know them. If something the task needs is not in the text, leave it out rather than guess.`;

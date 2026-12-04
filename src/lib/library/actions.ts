@@ -181,6 +181,8 @@ export async function setDocumentTags(note: ObsidianNoteSummary, tags: string[],
 
 /** Counts real letters, so a body of whitespace or page markers doesn't pass as text. */
 export const hasRealText = (t: string, min = 40) => (t.match(/[\p{L}\p{N}]/gu) || []).length >= min;
+/** PDF text good enough for the AI. Arabic from pdf.js comes out with letters reversed («يف» for «في»), so Arabic PDFs are always sent as the file. */
+export const readablePdfText = (t: string) => hasRealText(t) && (t.match(/[\u0600-\u06FF]/g) || []).length < 20;
 
 /**
  * Text of a PDF whose text was never saved (failed extraction on an older upload). Reads it from

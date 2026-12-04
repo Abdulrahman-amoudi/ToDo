@@ -167,6 +167,7 @@ function isExprSelected(selectedExpr: string | undefined | null, btnExpr: string
 
 export default function Home() {
   const { locale, setLocale, t: tLang, isRTL } = useLanguage();
+  const tr = (en: string, arText: string) => (locale === 'ar' ? arText : en);
   const supabase = createClient();
   const [session, setSession] = useState<any>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -523,8 +524,6 @@ export default function Home() {
     return 'center';
   });
   const [settingsLoaded, setSettingsLoaded] = useState(true);
-  const [look, setLook] = useState<'simple' | 'glass'>('simple');
-  useEffect(() => { try { if (localStorage.getItem('vibe_look') === 'glass') setLook('glass'); } catch {} }, []);
 
   // Settings UI transient states
   const [showApiKey, setShowApiKey] = useState(false);
@@ -1384,15 +1383,16 @@ export default function Home() {
     setTodos(prev => applyMutation({ todos: prev, categories }, body).todos);
     return mutate(body);
   };
-  const quickAddTodo = (text: string) => {
+  const quickAddTodo = (text: string, opts: { dueDate?: string; priority?: Todo['priority'] } = {}) => {
     triggerMascot('wide', 'surpris');
-    optimistic({ type: 'ADD_TODO', id: `tmp-${Date.now()}`, text, categoryId: activeTab === 'lists' ? activeCategory : 'default' });
+    optimistic({ type: 'ADD_TODO', id: `tmp-${Date.now()}`, text, categoryId: activeTab === 'lists' ? activeCategory : 'default', ...opts });
   };
   const taskActions = useMemo<TaskActions>(() => ({
     onToggle: (t) => (t.isHabit ? incrementHabit(t) : toggleTodo(t.id, t.completed)),
     onDelete: (id) => deleteTodo(id),
     onPriority: (id, priority) => { optimistic({ type: 'SET_PRIORITY', id, priority }); },
     onDue: (id, dueDate) => { optimistic({ type: 'SET_DUE_DATE', id, dueDate }); },
+    onUpdate: (id, patch) => { optimistic({ type: 'UPDATE_TODO', id, ...patch }); },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [todos, categories, activeCategory]);
 
@@ -2617,17 +2617,6 @@ export default function Home() {
 
                 <section id="st-look" className="st-sec">
                   <header><h2>{ar ? 'المظهر' : 'Appearance'}</h2><p>{ar ? 'السمة تغيّر الألوان فقط. التصميم نفسه في كل مكان.' : 'A theme only changes colours; every screen keeps the same layout.'} <b>{themeName}</b></p></header>
-                  <div className="st-row">
-                    <div><b>{ar ? 'الشكل' : 'Style'}</b><p>{ar ? 'بسيط: مسطّح وهادئ. زجاجي: أسطح شفافة وخلفية ملوّنة.' : 'Simple is flat and quiet. Glass adds frosted panels and a coloured backdrop.'}</p></div>
-                    <div className="st-seg" role="radiogroup" aria-label="Style">
-                      {(['simple', 'glass'] as const).map(v => (
-                        <button key={v} type="button" role="radio" aria-checked={look === v} className={look === v ? 'is-on' : ''}
-                          onClick={() => { setLook(v); try { localStorage.setItem('vibe_look', v); } catch {} if (v === 'glass') document.documentElement.setAttribute('data-look', 'glass'); else document.documentElement.removeAttribute('data-look'); }}>
-                          {v === 'simple' ? (ar ? 'بسيط' : 'Simple') : (ar ? 'زجاجي' : 'Glass')}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                   <div className="st-seg" role="tablist">
                     {THEME_CATEGORIES.map(cat => <button key={cat} type="button" role="tab" aria-selected={themeCategory === cat} className={themeCategory === cat ? 'is-on' : ''} onClick={() => setThemeCategory(cat)}>{getLocalizedThemeCategory(cat, locale)}</button>)}
                   </div>
@@ -2731,29 +2720,29 @@ export default function Home() {
             <div className="vs-grid">
               <div className="vs-col">
                 <section>
-                  <div className="vs-sec"><h2>Pick up where you left off</h2><button onClick={() => setActiveTab('library')}>Library →</button></div>
+                  <div className="vs-sec"><h2>{tr('Pick up where you left off', 'كمّل من وين وقفت')}</h2><button onClick={() => setActiveTab('library')}>{tr('Library', 'المكتبة')}</button></div>
                   <div className="vs-panel">
                     {vsRecent.length ? vsRecent.map(n => vsDocRow(n, 'library')) : (
-                      <div className="vs-empty">No documents yet. Open <button onClick={() => setActiveTab('library')}>Library</button> to upload a PDF or sync your vault.</div>
+                      <div className="vs-empty">{tr('No documents yet. Open ', 'لسا ما في ملفات. افتح ')}<button onClick={() => setActiveTab('library')}>{tr('Library', 'المكتبة')}</button>{tr(' to upload a PDF or sync your vault.', ' وارفع PDF.')}</div>
                     )}
                   </div>
                 </section>
                 <section>
-                  <div className="vs-sec"><h2>Quiz yourself</h2><button onClick={() => setActiveTab('quizzes')}>All quizzes →</button></div>
+                  <div className="vs-sec"><h2>{tr('Quiz yourself', 'اختبر حالك')}</h2><button onClick={() => setActiveTab('quizzes')}>{tr('All quizzes', 'كل الاختبارات')}</button></div>
                   {vsRecent[0] ? (
                     <div className="vs-panel vs-quizcard">
                       <div className="min-w-0">
-                        <p className="vs-row-sub">From <b>{vsRecent[0].title}</b> · questions written by Gemini</p>
-                        <p className="vs-quizq">Test yourself on what you read last, then check the explanations.</p>
+                        <p className="vs-row-sub">{tr('From', 'من')} <b>{vsRecent[0].title}</b></p>
+                        <p className="vs-quizq">{tr('Test yourself on what you read last, then check the explanations.', 'اختبر حالك على آخر شي قرأته، وبعدين شوف الشرح.')}</p>
                       </div>
-                      <button className="vs-btn is-primary" onClick={() => vsOpen(vsRecent[0], 'quizzes', true)}>Start quiz</button>
+                      <button className="vs-btn is-primary" onClick={() => vsOpen(vsRecent[0], 'quizzes', true)}>{tr('Start quiz', 'ابدأ الاختبار')}</button>
                     </div>
-                  ) : <div className="vs-panel"><div className="vs-empty">Add a note or PDF to make your first quiz.</div></div>}
+                  ) : <div className="vs-panel"><div className="vs-empty">{tr('Add a note or PDF to make your first quiz.', 'ضيف ملف أو PDF عشان تعمل أول اختبار.')}</div></div>}
                 </section>
               </div>
               <div className="vs-col">
                 <section>
-                  <div className="vs-sec"><h2>Due</h2><button onClick={() => setActiveTab('today')}>All due →</button></div>
+                  <div className="vs-sec"><h2>{tr('Due', 'المستحق')}</h2><button onClick={() => setActiveTab('today')}>{tr('All due', 'الكل')}</button></div>
                   <div className="vs-panel">
                     {vsDue.length ? vsDue.map(td => {
                       const late = !!(td.dueDate && td.dueDate < vsToday);
@@ -2764,11 +2753,11 @@ export default function Home() {
                             <span className={`vs-row-sub ${late ? 'vs-late' : ''}`}>{[td.isHabit ? 'Habit' : late ? 'Overdue' : 'Today', vsCatName(td.categoryId)].filter(Boolean).join(' · ')}</span></span>
                         </div>
                       );
-                    }) : <div className="vs-empty">Nothing due today.</div>}
+                    }) : <div className="vs-empty">{tr('Nothing due today.', 'ما في شي مستحق اليوم.')}</div>}
                   </div>
                 </section>
                 <section>
-                  <div className="vs-sec"><h2>This week</h2><button onClick={() => setActiveTab('stats')}>Progress →</button></div>
+                  <div className="vs-sec"><h2>{tr('This week', 'هالأسبوع')}</h2><button onClick={() => setActiveTab('stats')}>{tr('Progress', 'التقدم')}</button></div>
                   <div className="vs-panel">
                     <div className="vs-week">{vsWeek.map((d, i) => <div key={d.date} className="vs-bar-col"><div className={`vs-bar ${i === vsWeek.length - 1 ? 'is-today' : ''}`} style={{ height: `${Math.max(4, (d.count / vsWeekMax) * 100)}%` }} title={`${d.count} on ${d.label}`} /><span>{new Date(d.date).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { weekday: 'narrow' })}</span></div>)}</div>
                     <div className="vs-stats">
@@ -2779,7 +2768,7 @@ export default function Home() {
                   </div>
                 </section>
                 <section>
-                  <div className="vs-sec"><h2>Lists</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>All →</button></div>
+                  <div className="vs-sec"><h2>{tr('Lists', 'القوائم')}</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>{tr('All', 'الكل')}</button></div>
                   <div className="vs-panel">
                     {categories.map(c => (
                       <button key={c.id} className="vs-row" onClick={() => { setActiveTab('lists'); handleCategoryClick(c); }}>
@@ -2824,12 +2813,12 @@ export default function Home() {
                 <header className="vs-head">
                   <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p>
                     <div className="lb-tabs" role="tablist" aria-label="Library view">
-                      <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>Documents</button>
+                      <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>{tr('Documents', 'الملفات')}</button>
                       <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>Highlights &amp; notes</button>
                     </div>
                   </div>
                   <div className="lb-head-actions">
-                    <button className="vs-btn" onClick={() => libSync()} disabled={!!libBusy} title="Bring in the Markdown notes from an Obsidian vault folder on this device">Sync vault folder</button>
+                    <button className="vs-btn" onClick={() => libSync()} disabled={!!libBusy} title="Bring in the Markdown notes from an Obsidian vault folder on this device">{tr('Sync vault folder', 'مزامنة مجلد')}</button>
                     <button className="vs-btn is-primary" onClick={() => libFileRef.current?.click()} disabled={!!libBusy}><Plus size={14} /> Upload PDF{libFolder !== 'all' ? <span className="lb-upload-to"> to {libFolder}</span> : ''}</button>
                   </div>
                   <input ref={libFileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; libUpload(f); }} />
@@ -2845,18 +2834,18 @@ export default function Home() {
                       </div>
                       <label className="lb-sort">Sort
                         <select value={libView.sort} onChange={e => setLibView({ sort: e.target.value as LibView['sort'] })} aria-label="Sort documents">
-                          <option value="updated">Last updated</option><option value="opened">Last opened</option><option value="name">Name</option><option value="size">Longest first</option>
+                          <option value="updated">{tr('Last updated', 'آخر تعديل')}</option><option value="opened">{tr('Last opened', 'آخر فتح')}</option><option value="name">{tr('Name', 'الاسم')}</option><option value="size">{tr('Longest first', 'الأطول أولاً')}</option>
                         </select>
                       </label>
                       <div className="vs-seg" role="tablist" aria-label="View">
-                        <button role="tab" aria-selected={libView.mode === 'list'} className={libView.mode === 'list' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'list' })}>List</button>
-                        <button role="tab" aria-selected={libView.mode === 'grid'} className={libView.mode === 'grid' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'grid' })}>Grid</button>
+                        <button role="tab" aria-selected={libView.mode === 'list'} className={libView.mode === 'list' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'list' })}>{tr('List', 'قائمة')}</button>
+                        <button role="tab" aria-selected={libView.mode === 'grid'} className={libView.mode === 'grid' ? 'is-on' : ''} onClick={() => setLibView({ mode: 'grid' })}>{tr('Grid', 'شبكة')}</button>
                       </div>
                       </>}
                     </div>
                     {recents.length > 0 && (
                       <section className="lb-recents" aria-label="Recently opened">
-                        <h2>Recently opened</h2>
+                        <h2>{tr('Recently opened', 'فتحتها مؤخراً')}</h2>
                         <div className="lb-recent-row">
                           {recents.map(n => (
                             <button key={n.id} className="lb-recent" onClick={() => vsOpen(n, 'library')} title={n.title}>
@@ -2888,12 +2877,12 @@ export default function Home() {
                       </div>
                     ) : (
                     <div className="vs-table" role="table">
-                      <div className="vs-tr vs-th" role="row"><span>Name</span><span>Folder</span><span className="vs-num">Words</span><span className="vs-num">Updated</span><span aria-hidden /></div>
+                      <div className="vs-tr vs-th" role="row"><span>{tr('Name', 'الاسم')}</span><span>{tr('Folder', 'المجلد')}</span><span className="vs-num">{tr('Words', 'كلمات')}</span><span className="vs-num">{tr('Updated', 'آخر تعديل')}</span><span aria-hidden /></div>
                       {vaultLoading && !vaultNotes.length ? Array.from({ length: 5 }).map((_, k) => <div key={k} className="vs-tr vs-skel" role="row"><span /><span /><span /><span /></div>) :
                         rows.length ? rows.map(n => (
                           <div key={n.id} className="vs-tr" role="row" tabIndex={0} onClick={e => { if (!fromLibMenu(e)) vsOpen(n, 'library'); }} onKeyDown={e => { if (e.key === 'Enter' && !fromLibMenu(e)) vsOpen(n, 'library'); }}>
                             <span className="vs-name">{parseDocIcon(docIcon(n)) ? <DocBadge value={docIcon(n)} size={28} /> : <FileText size={24} strokeWidth={1.6} className={`vs-doc-line ${vsIsPdf(n) ? 'is-pdf' : ''}`} aria-label={vsIsPdf(n) ? 'PDF' : 'Note'} />}<b dir="auto">{n.title.replace(/\.pdf$/i, '')}</b>{isPinned(n) && <span className="lb-pin" title="Pinned"><Pin size={13} strokeWidth={2} aria-label="Pinned" /></span>}
-                              <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }} title="Quiz, flashcards and video overview">Study</button></span>
+                              <button className="vs-row-quiz" onClick={e => { e.stopPropagation(); vsOpen(n, 'quizzes', true); }} title={tr('Quiz, flashcards and video overview', 'اختبار وبطاقات وفيديو')}>{tr('Study', 'ادرس')}</button></span>
                             <span className="vs-muted">{n.folder || '—'}</span>
                             <span className="vs-num vs-muted">{n.wordCount ? n.wordCount.toLocaleString() : '—'}</span>
                             <span className="vs-num vs-muted">{n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</span>
@@ -2910,15 +2899,15 @@ export default function Home() {
                       <h2 id="lb-del-title">Delete “{libConfirm.title.replace(/\.pdf$/i, '')}”?</h2>
                       <p>{vsIsPdf(libConfirm) ? 'The PDF, its highlights and its page notes will be removed.' : 'The note and everything in it will be removed.'} You can undo for a few seconds.</p>
                       <div className="lb-dialog-actions">
-                        <button className="vs-btn" autoFocus onClick={() => setLibConfirm(null)}>Cancel</button>
-                        <button className="vs-btn lb-danger" onClick={() => libDelete(libConfirm)}>Delete</button>
+                        <button className="vs-btn" autoFocus onClick={() => setLibConfirm(null)}>{tr('Cancel', 'إلغاء')}</button>
+                        <button className="vs-btn lb-danger" onClick={() => libDelete(libConfirm)}>{tr('Delete', 'حذف')}</button>
                       </div>
                     </div>
                   </div>
                 )}
                 {(libUndo || libToast || libBusy) && (
                   <div className="lb-toast" role="status">
-                    {libBusy ? <><span className="lb-spin" aria-hidden /><span>{libBusy}</span></> : libUndo ? <><span>Deleted “{libUndo.note.title.replace(/\.pdf$/i, '')}”</span><button onClick={libUndoDelete}>Undo</button></> : <span>{libToast}</span>}
+                    {libBusy ? <><span className="lb-spin" aria-hidden /><span>{libBusy}</span></> : libUndo ? <><span>{tr('Deleted', 'انحذف')} “{libUndo.note.title.replace(/\.pdf$/i, '')}”</span><button onClick={libUndoDelete}>{tr('Undo', 'تراجع')}</button></> : <span>{libToast}</span>}
                   </div>
                 )}
               </div>
@@ -2930,8 +2919,8 @@ export default function Home() {
           studyReader || (
             <div className="vs-page space-y-6">
               <header className="vs-head"><div><h1 className="vs-h1">{locale === 'ar' ? 'دراسة' : 'Study'}</h1><p className="vs-lede">{locale === 'ar' ? 'اختار ملف، وبعدها: اختبار، أو بطاقات مراجعة بتتكرر بوقتها، أو فيديو قصير بصوت بشرحلك الملف.' : 'Pick a document, then take a quiz, review flashcards that come back at the right time, or watch a short narrated video that explains it.'}</p></div></header>
-              {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">Add your Gemini API key in <button onClick={() => setActiveTab('settings')}>Settings</button> to use the study tools.</div></div>}
-              <div className="vs-panel">{vaultNotes.length ? [...vaultNotes].sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0)).map(n => vsDocRow(n, 'quizzes', true)) : <div className="vs-empty">No documents yet. Add some in <button onClick={() => setActiveTab('library')}>Library</button>.</div>}</div>
+              {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">{tr('Add your Gemini API key in ', 'ضيف مفتاح Gemini من ')}<button onClick={() => setActiveTab('settings')}>{tr('Settings', 'الإعدادات')}</button>{tr(' to use the study tools.', ' عشان تستخدم أدوات الدراسة.')}</div></div>}
+              <div className="vs-panel">{vaultNotes.length ? [...vaultNotes].sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0)).map(n => vsDocRow(n, 'quizzes', true)) : <div className="vs-empty">{tr('No documents yet. Add some in ', 'لسا ما في ملفات. ضيف من ')}<button onClick={() => setActiveTab('library')}>{tr('Library', 'المكتبة')}</button>.</div>}</div>
             </div>
           )
         ) : activeTab === 'lists' && isListView ? (
@@ -2947,35 +2936,35 @@ export default function Home() {
             const mood = autoMoodEnabled ? computeReactiveMood() : mascotExpression;
             return (
               <div className="vs-page">
-                <header className="vs-head"><div><h1 className="vs-h1">{locale === 'ar' ? 'التقدم' : 'Progress'}</h1><p className="vs-lede">{activeDays} active days in the last 12 weeks.</p></div></header>
+                <header className="vs-head"><div><h1 className="vs-h1">{locale === 'ar' ? 'التقدم' : 'Progress'}</h1><p className="vs-lede">{locale === 'ar' ? `${activeDays} يوم نشاط بآخر ١٢ أسبوع.` : `${activeDays} active days in the last 12 weeks.`}</p></div></header>
                 <div className="vs-kpis">
-                  <div><span>Tasks done</span><b>{done}<small> / {todos.length}</small></b></div>
-                  <div><span>Open tasks</span><b>{todos.length - done}</b></div>
-                  <div><span>Streak</span><b>{studyStreak}<small> {studyStreak === 1 ? 'day' : 'days'}</small></b></div>
-                  <div><span>Library</span><b>{vaultNotes.length}<small> docs · {totalVaultWords >= 1000 ? `${(totalVaultWords / 1000).toFixed(1)}k` : totalVaultWords} words</small></b></div>
+                  <div><span>{locale === 'ar' ? 'مهام منجزة' : 'Tasks done'}</span><b>{done}<small> / {todos.length}</small></b></div>
+                  <div><span>{locale === 'ar' ? 'مهام مفتوحة' : 'Open tasks'}</span><b>{todos.length - done}</b></div>
+                  <div><span>{locale === 'ar' ? 'أيام متتالية' : 'Streak'}</span><b>{studyStreak}<small> {locale === 'ar' ? 'يوم' : studyStreak === 1 ? 'day' : 'days'}</small></b></div>
+                  <div><span>{locale === 'ar' ? 'المكتبة' : 'Library'}</span><b>{vaultNotes.length}<small> {locale === 'ar' ? 'ملف' : 'docs'} · {totalVaultWords >= 1000 ? `${(totalVaultWords / 1000).toFixed(1)}k` : totalVaultWords} {locale === 'ar' ? 'كلمة' : 'words'}</small></b></div>
                 </div>
                 <section className="vs-block">
-                  <div className="vs-sec"><h2>Activity</h2><span className="vs-muted">{heatmapData.totalContributions} this quarter</span></div>
+                  <div className="vs-sec"><h2>{locale === 'ar' ? 'النشاط' : 'Activity'}</h2><span className="vs-muted">{heatmapData.totalContributions} {locale === 'ar' ? 'هالربع' : 'this quarter'}</span></div>
                   <div className="vs-heat-wrap">
                     <div className="vs-heat-months">{monthLabels.map((m, k) => <span key={k}>{m}</span>)}</div>
                     <div className="vs-heat">
-                      {weeks.map((w, k) => <div key={k} className="vs-heat-col">{w.map(d => <i key={d.date} data-l={Math.min(4, d.count)} title={`${d.count} on ${d.label}`} />)}</div>)}
+                      {weeks.map((w, k) => <div key={k} className="vs-heat-col">{w.map(d => <i key={d.date} data-l={Math.min(4, d.count)} title={locale === 'ar' ? `${d.count} · ${d.label}` : `${d.count} on ${d.label}`} />)}</div>)}
                     </div>
-                    <div className="vs-heat-legend"><span>Less</span>{[0, 1, 2, 3, 4].map(l => <i key={l} data-l={l} />)}<span>More</span></div>
+                    <div className="vs-heat-legend"><span>{locale === 'ar' ? 'أقل' : 'Less'}</span>{[0, 1, 2, 3, 4].map(l => <i key={l} data-l={l} />)}<span>{locale === 'ar' ? 'أكثر' : 'More'}</span></div>
                   </div>
                 </section>
                 <div className="vs-grid">
                   <section className="vs-block">
-                    <div className="vs-sec"><h2>Library by size</h2><button onClick={() => setActiveTab('library')}>Open library →</button></div>
+                    <div className="vs-sec"><h2>{locale === 'ar' ? 'المكتبة حسب الحجم' : 'Library by size'}</h2><button onClick={() => setActiveTab('library')}>{locale === 'ar' ? 'افتح المكتبة' : 'Open library'}</button></div>
                     {docs.length ? <div className="vs-bars">{docs.map(n => (
                       <button key={n.id} className="vs-barrow" onClick={() => vsOpen(n, 'library')}>
-                        <span className="vs-barrow-top"><b>{n.title.replace(/\.pdf$/i, '')}</b><span>{(n.wordCount || 0).toLocaleString()} words</span></span>
+                        <span className="vs-barrow-top"><b>{n.title.replace(/\.pdf$/i, '')}</b><span>{(n.wordCount || 0).toLocaleString()} {locale === 'ar' ? 'كلمة' : 'words'}</span></span>
                         <span className="vs-track"><i style={{ width: `${Math.max(2, ((n.wordCount || 0) / maxWords) * 100)}%` }} /></span>
-                      </button>))}</div> : <div className="vs-empty">No documents yet.</div>}
+                      </button>))}</div> : <div className="vs-empty">{locale === 'ar' ? 'لسا ما في ملفات.' : 'No documents yet.'}</div>}
                   </section>
                   <div className="vs-col">
                     <section className="vs-block">
-                      <div className="vs-sec"><h2>By subject</h2></div>
+                      <div className="vs-sec"><h2>{locale === 'ar' ? 'حسب المادة' : 'By subject'}</h2></div>
                       <div className="vs-bars">{categories.filter(c => c.type !== 'study').map(c => {
                         const all = todos.filter(td => td.categoryId === c.id); const d = all.filter(td => td.completed).length;
                         return (<button key={c.id} className="vs-barrow" onClick={() => { setActiveTab('lists'); handleCategoryClick(c); }}>
@@ -3165,6 +3154,7 @@ export default function Home() {
                 actions={taskActions}
                 onQuickAdd={quickAddTodo}
                 onOpenComposer={() => setShowAddModal(true)}
+                lists={categories.filter(c => c.type !== 'study')}
               />
             )}
           </div>

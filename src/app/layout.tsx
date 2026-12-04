@@ -91,7 +91,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   if (vars && theme !== 'bg-[#F3EEE3]') for (const k in vars) document.documentElement.style.setProperty(k, vars[k]);
                 } catch (e) {}
 
-                if (localStorage.getItem('vibe_look') === 'glass') document.documentElement.setAttribute('data-look', 'glass');
+                localStorage.removeItem('vibe_look');
 
                 let lang = localStorage.getItem('vibe_language');
                 document.documentElement.setAttribute('dir', 'ltr');

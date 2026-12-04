@@ -21,6 +21,7 @@ export interface Todo {
   priority?: 'high' | 'medium' | 'low';
   dueDate?: string;
   subtasks?: Subtask[];
+  notes?: string;
   isHabit?: boolean;
   habitFrequency?: number;
   habitDays?: string[];
@@ -59,4 +60,5 @@ export type CategoryActionType =
   | 'DELETE_TODO'
   | 'CLEAR_COMPLETED'
   | 'SET_PRIORITY'
-  | 'SET_DUE_DATE';
+  | 'SET_DUE_DATE'
+  | 'UPDATE_TODO';

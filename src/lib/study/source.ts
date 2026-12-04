@@ -1,6 +1,6 @@
 'use client';
 import type { ParsedObsidianNote } from '@/types/obsidian';
-import { ensurePdfText, extractPdfPages, hasRealText } from '@/lib/library/actions';
+import { ensurePdfText, extractPdfPages, readablePdfText } from '@/lib/library/actions';
 
 export const pdfUrlOf = (note: ParsedObsidianNote): string | undefined => (note.frontmatter as any)?.pdf_url;
 
@@ -9,13 +9,13 @@ export async function studySource(note: ParsedObsidianNote, range?: { from: numb
   const pdfUrl = pdfUrlOf(note);
   if (pdfUrl && range) {
     const t = await extractPdfPages(pdfUrl, range.from, range.to).catch(() => '');
-    return hasRealText(t) ? { text: t, pdfUrl } : { text: '', pdfUrl };
+    return readablePdfText(t) ? { text: t, pdfUrl } : { text: '', pdfUrl };
   }
   const body = (note.bodyContent || '').trim();
   if (!pdfUrl) return { text: body || note.rawContent || note.title };
-  if (hasRealText(body)) return { text: body, pdfUrl };
+  if (readablePdfText(body)) return { text: body, pdfUrl };
   const t = await ensurePdfText(note.relativePath, pdfUrl).catch(() => '');
-  return t ? { text: t, pdfUrl } : { text: '', pdfUrl };
+  return readablePdfText(t) ? { text: t, pdfUrl } : { text: '', pdfUrl };
 }
 
 export function aiSettings(): { apiKey: string; model: string } {

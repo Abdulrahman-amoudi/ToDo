@@ -9,7 +9,7 @@ export interface TasksState {
 }
 
 export type Mutation =
-  | { type: 'ADD_TODO'; id?: string; text: string; categoryId?: string; isHabit?: boolean; habitFrequency?: number; habitDays?: string[]; attachments?: Todo['attachments'] }
+  | { type: 'ADD_TODO'; id?: string; text: string; categoryId?: string; isHabit?: boolean; habitFrequency?: number; habitDays?: string[]; attachments?: Todo['attachments']; priority?: Todo['priority']; dueDate?: string }
   | { type: 'TOGGLE_TODO'; id: string; completed: boolean }
   | { type: 'INCREMENT_HABIT'; id: string; newCount: number; isCompleted: boolean }
   | { type: 'DELETE_TODO'; id: string }
@@ -18,7 +18,8 @@ export type Mutation =
   | { type: 'DELETE_CATEGORY'; id: string }
   | { type: 'UPDATE_CATEGORY'; id: string; name?: string; categoryType?: ListType; listType?: ListType }
   | { type: 'SET_PRIORITY'; id: string; priority: Todo['priority'] }
-  | { type: 'SET_DUE_DATE'; id: string; dueDate: string | undefined };
+  | { type: 'SET_DUE_DATE'; id: string; dueDate: string | undefined }
+  | { type: 'UPDATE_TODO'; id: string; text?: string; notes?: string; subtasks?: Todo['subtasks']; categoryId?: string };
 
 export const DEFAULT_CATEGORY: Category = { id: 'default', name: 'General', type: 'todo' };
 
@@ -53,6 +54,8 @@ export function applyMutation(state: TasksState, m: Mutation, now = new Date()):
         habitCompletedCount: 0,
         habitStreak: 0,
         attachments: m.attachments || [],
+        ...(m.priority ? { priority: m.priority } : {}),
+        ...(m.dueDate ? { dueDate: m.dueDate } : {}),
         created_at: now.toISOString(),
       };
       return { ...state, todos: [...state.todos, todo] };
@@ -100,6 +103,17 @@ export function applyMutation(state: TasksState, m: Mutation, now = new Date()):
       return { ...state, todos: mapTodo(m.id, t => ({ ...t, priority: m.priority })) };
     case 'SET_DUE_DATE':
       return { ...state, todos: mapTodo(m.id, t => ({ ...t, dueDate: m.dueDate })) };
+    case 'UPDATE_TODO':
+      return {
+        ...state,
+        todos: mapTodo(m.id, t => ({
+          ...t,
+          ...(m.text !== undefined ? { text: m.text } : {}),
+          ...(m.notes !== undefined ? { notes: m.notes } : {}),
+          ...(m.subtasks !== undefined ? { subtasks: m.subtasks } : {}),
+          ...(m.categoryId !== undefined ? { categoryId: m.categoryId } : {}),
+        })),
+      };
   }
 }
 

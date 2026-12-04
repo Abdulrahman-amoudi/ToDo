@@ -6,7 +6,7 @@ import type { ParsedObsidianNote } from '@/types/obsidian';
 import type { QuizResponse, QuizQuestion, EvaluationResponse } from '@/types/quiz';
 import { StudyMarkdownRenderer } from './StudyMarkdownRenderer';
 import { useLanguage } from '@/lib/i18n/useLanguage';
-import { ensurePdfText, hasRealText, pdfPageCount, extractPdfPages, renderPdfPage } from '@/lib/library/actions';
+import { ensurePdfText, readablePdfText, pdfPageCount, extractPdfPages, renderPdfPage } from '@/lib/library/actions';
 
 interface QuizSessionProps {
   note: ParsedObsidianNote;
@@ -45,11 +45,11 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   const getSource = async (): Promise<{ text: string; pdfUrl?: string }> => {
     if (sourceRef.current) return sourceRef.current;
     const body = (note.bodyContent || '').trim();
-    if (!pdfUrl || hasRealText(body)) return (sourceRef.current = { text: pdfUrl ? body : fallbackContent });
+    if (!pdfUrl || readablePdfText(body)) return (sourceRef.current = { text: pdfUrl ? body : fallbackContent });
     setLoadingStep('read');
     let text = '';
     try { text = await ensurePdfText(note.relativePath, pdfUrl); } catch (e) { console.warn('[quiz] could not read PDF text', e); }
-    return (sourceRef.current = text ? { text } : { text: '', pdfUrl });
+    return (sourceRef.current = readablePdfText(text) ? { text } : { text: '', pdfUrl });
   };
   const testUnderway = !bookOpen && !isFinished && Object.keys(answers).length > 0;
   const fallbackContent = (note.bodyContent && note.bodyContent.trim()) || note.rawContent || (note.frontmatter?.pdf_notes ? JSON.stringify(note.frontmatter.pdf_notes) : '') || note.title || 'Study document content';
@@ -85,7 +85,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
       if (pdfUrl && !wholeDoc) {
         setLoadingStep('read');
         const ranged = await extractPdfPages(pdfUrl, pageFrom, pageTo).catch(() => '');
-        source = hasRealText(ranged) ? { text: ranged } : { text: '', pdfUrl };
+        source = readablePdfText(ranged) ? { text: ranged } : { text: '', pdfUrl };
       }
       if (pdfUrl && figures) source = { ...source, pdfUrl };
       setLoadingStep('write');
@@ -350,7 +350,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
       <div className="qz-body">
         {currentQ && (
           <div key={currentQ.id} className="qz-q">
-            <p className="qz-meta">{currentQ.type === 'multiple_choice' ? 'Pick one' : currentQ.type === 'true_false' ? 'True or false' : 'Write your answer'} · {currentQ.difficulty}</p>
+            <p className="qz-meta">{currentQ.type === 'multiple_choice' ? (isAr ? 'اختر إجابة' : 'Pick one') : currentQ.type === 'true_false' ? (isAr ? 'صح أو خطأ' : 'True or false') : (isAr ? 'اكتب إجابتك' : 'Write your answer')} · {isAr ? ({ easy: 'سهل', medium: 'متوسط', hard: 'صعب' } as Record<string, string>)[currentQ.difficulty] || currentQ.difficulty : currentQ.difficulty}</p>
             {pdfUrl && currentQ.figurePage && <QuizFigure url={pdfUrl} page={currentQ.figurePage} isAr={isAr} />}
             <div dir="auto" className="qz-question"><StudyMarkdownRenderer content={currentQ.question} /></div>
 

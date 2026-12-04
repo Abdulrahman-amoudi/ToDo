@@ -23,7 +23,7 @@ import { flashcardSystem, videoScriptSystem, sourcesChatSystem, sourcesOverviewS
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-type GeminiContentPart = { text: string } | { inline_data: { mime_type: string; data: string } };
+type GeminiContentPart = { text: string } | { inline_data: { mime_type: string; data: string } } | { file_data: { mime_type: string; file_uri: string } };
 
 interface GeminiContent {
   role?: string;
@@ -232,8 +232,11 @@ export class GeminiClient {
       prevPageContent,
       nextPageNumber,
       nextPageContent,
-      pdfBase64
-    } = request as typeof request & { pdfBase64?: string };
+      pdfBase64,
+      pdfFileUri
+    } = request as typeof request & { pdfBase64?: string; pdfFileUri?: string };
+    const hasPdf = !!(pdfBase64 || pdfFileUri);
+    const attach: GeminiContentPart[] = pdfFileUri ? [{ file_data: { mime_type: 'application/pdf', file_uri: pdfFileUri } }] : pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: pdfBase64 } }] : [];
     const effectiveCustomPrompt = (customPrompt || config?.customPrompt || '').trim();
     const reqLang = language || config?.language;
     const isArabic = reqLang === 'ar' || /[\u0600-\u06FF]/.test(noteContent.slice(0, 600));
@@ -244,7 +247,7 @@ export class GeminiClient {
       throw err;
     }
 
-    if ((!noteContent || noteContent.trim() === '') && !pdfBase64) {
+    if ((!noteContent || noteContent.trim() === '') && !hasPdf) {
       const err: CustomHttpError = new Error('NOTE_CONTENT_REQUIRED: Note content cannot be empty.');
       err.statusCode = 400;
       throw err;
@@ -260,7 +263,7 @@ export class GeminiClient {
 
     const cfg = config as typeof config & { figures?: boolean; pageFrom?: number; pageTo?: number };
     const pages = cfg?.pageFrom && cfg?.pageTo ? { from: cfg.pageFrom, to: cfg.pageTo } : undefined;
-    const systemPrompt = quizSystem({ isArabic, difficulty, count: questionCount, types, custom: effectiveCustomPrompt, exhaustive: isExhaustive, figures: !!(cfg?.figures && pdfBase64), pages });
+    const systemPrompt = quizSystem({ isArabic, difficulty, count: questionCount, types, custom: effectiveCustomPrompt, exhaustive: isExhaustive, figures: !!(cfg?.figures && hasPdf), pages });
 
     let compiledContent = noteContent;
     if (prevPageContent || nextPageContent) {
@@ -271,11 +274,11 @@ export class GeminiClient {
 
     const userPrompt = `Document: "${noteTitle || 'Untitled'}"
 
-${pdfBase64 && !compiledContent.trim() ? 'The document is the attached PDF. Read its pages (they may be scanned images) and write every question, option and explanation in the language the PDF is written in.' : compiledContent}
+${hasPdf && !compiledContent.trim() ? 'The document is the attached PDF. Read its pages (they may be scanned images) and write every question, option and explanation in the language the PDF is written in.' : compiledContent}
 
 ${QUIZ_SCHEMA}`;
 
-    const rawOutput = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true, 0.6, pdfBase64 ? [{ inline_data: { mime_type: 'application/pdf', data: pdfBase64 } }] : []);
+    const rawOutput = await this.callGenerateContent(apiKey, model, userPrompt, systemPrompt, true, 0.6, attach);
     const parsed = extractJsonFromText<QuizResponse>(rawOutput);
 
     if (!parsed || !Array.isArray(parsed.questions)) {
@@ -283,6 +286,31 @@ ${QUIZ_SCHEMA}`;
       err.statusCode = 502;
       throw err;
     }
+
+    // Models often stop short of a big count (30 asked, 8 written). Ask for the rest, a batch at a time.
+    for (let round = 0; round < 4 && parsed.questions.length < questionCount; round++) {
+      const missing = questionCount - parsed.questions.length;
+      const batch = Math.min(missing, 12);
+      const asked = parsed.questions.map((q, i) => `${i + 1}. ${String(q.question || '').slice(0, 140)}`).join('\n');
+      const more = `${userPrompt}
+
+You already wrote these questions; do not repeat or rephrase any of them, and cover parts of the material they missed:
+${asked}
+
+Write exactly ${batch} NEW questions now, same rules and JSON shape.`;
+      try {
+        const raw = await this.callGenerateContent(apiKey, model, more, systemPrompt.replace(/Write exactly \d+ questions/, `Write exactly ${batch} questions`), true, 0.7, attach);
+        const extra = extractJsonFromText<QuizResponse>(raw);
+        const seen = new Set(parsed.questions.map(q => String(q.question || '').trim()));
+        const fresh = (extra?.questions || []).filter(q => q?.question && !seen.has(String(q.question).trim()));
+        if (!fresh.length) break;
+        parsed.questions.push(...fresh.slice(0, missing));
+      } catch (e) {
+        console.warn('[quiz] top-up failed', (e as Error)?.message);
+        break;
+      }
+    }
+    parsed.questions = parsed.questions.slice(0, questionCount);
 
     // Normalize questions to guarantee schema integrity
     const normalizedQuestions: QuizQuestion[] = parsed.questions.map((q, idx) => {

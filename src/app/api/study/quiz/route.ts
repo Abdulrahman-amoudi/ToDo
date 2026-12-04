@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { QuizService } from '@/lib/ai/quiz';
 import type { QuizConfig } from '@/types/quiz';
+import { uploadPdf } from '@/lib/ai/tutor';
+
+export const maxDuration = 300;
 
 interface QuizRouteRequestBody {
   apiKey?: string;
@@ -137,21 +140,17 @@ export async function POST(req: NextRequest) {
 
     // Default: Quiz Generation
     const noteContent = (body.noteContent || '').trim();
-    // A PDF with no text layer (a scan): give Gemini the file itself. Only from this app's own storage.
-    let pdfBase64: string | undefined;
-    if (body.pdfUrl) {
+    // No usable text (a scan, or Arabic that pdf.js scrambles): Gemini reads the PDF itself, uploaded through the Files API.
+    let pdfFileUri: string | undefined;
+    if (body.pdfUrl && (!noteContent || (body.config as { figures?: boolean } | undefined)?.figures)) {
       try {
-        const allowed = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gbdwswfrscjccaaeciiu.supabase.co').host;
-        const u = new URL(body.pdfUrl);
-        if (u.protocol === 'https:' && u.host === allowed) {
-          const r = await fetch(u);
-          const buf = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
-          if (buf && buf.byteLength <= 19 * 1024 * 1024) pdfBase64 = buf.toString('base64');
-          else if (buf) return NextResponse.json({ success: false, error: 'PDF_TOO_LARGE', message: 'This PDF is too big to read as images. Split it into smaller parts and try again.' }, { status: 413 });
-        }
-      } catch { /* fall through to the text check */ }
+        pdfFileUri = (await uploadPdf(apiKey, body.pdfUrl, body.noteTitle || 'document')).uri;
+      } catch (e: any) {
+        console.error('[quiz] upload', e?.message);
+        return NextResponse.json({ success: false, error: 'PDF_READ_FAILED', message: String(e?.message || 'Could not read the PDF.') }, { status: 502 });
+      }
     }
-    if (!noteContent && !pdfBase64) {
+    if (!noteContent && !pdfFileUri) {
       return NextResponse.json(
         {
           success: false,
@@ -180,7 +179,7 @@ export async function POST(req: NextRequest) {
       nextPageContent: body.nextPageContent,
       useMock: body.useMock,
       language,
-      pdfBase64
+      pdfFileUri
     } as Parameters<typeof QuizService.generateQuiz>[0]);
 
     return NextResponse.json(
