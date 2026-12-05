@@ -29,7 +29,7 @@ export function sheetInfo(text: string): SheetInfo {
 export function sheetAsChat(text: string): string {
   return body(text)
     .split('\n')
-    .map(l => l.replace(/^::\s*(example|trap|quiz|note)\s*$/i, (_m, k) => `### ${BOX_LABEL[k.toLowerCase() as Box].en}`)
+    .map(l => l.replace(/^::\s*(example|trap|quiz|note|memo)\s*$/i, (_m, k) => `### ${BOX_LABEL[k.toLowerCase() as Box].en}`)
       .replace(/^::\s*$/, '')
       .replace(/^!!\s*/, '**')
       .replace(/^##\s*(.*?)\s*\|.*$/, '## $1')
@@ -43,12 +43,13 @@ const body = (text: string) => { const t = text.replace(/\r/g, ''); const m = /(
 /** Any tutor answer as a printable sheet, titled with the question when it has no title of its own. */
 export const answerAsSheet = (text: string, title: string) => (isSheet(text) ? text : `@sheet\n${/^#\s/m.test(text) ? '' : `# ${title.replace(/\n/g, ' ').slice(0, 90)}\n`}${text}`);
 
-type Box = 'example' | 'trap' | 'quiz' | 'note';
+type Box = 'example' | 'trap' | 'quiz' | 'note' | 'memo';
 const BOX_LABEL: Record<Box, { en: string; ar: string }> = {
   example: { en: 'Worked example', ar: 'مثال محلول' },
   trap: { en: 'Watch out', ar: 'الفخاخ' },
   quiz: { en: 'Test yourself', ar: 'اختبر حالك' },
   note: { en: 'Note', ar: 'ملاحظة' },
+  memo: { en: 'Memorize', ar: 'للحفظ' },
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -68,7 +69,7 @@ function blocks(lines: string[], ar: boolean): string {
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim()) { i++; continue; }
-    const box = /^::\s*(example|trap|quiz|note)\s*$/i.exec(l);
+    const box = /^::\s*(example|trap|quiz|note|memo)\s*$/i.exec(l);
     if (box) {
       const kind = box[1].toLowerCase() as Box;
       const inner: string[] = [];
@@ -193,6 +194,8 @@ li{margin:1px 0}
 .box.trap .bt{color:var(--wine)}
 .box.quiz{background:#faf8fb;border:1px solid #ebe4ee}
 .box.note{background:var(--sand)}
+.box.memo{border:1.5px solid var(--teal);background:#fff}
+.box.memo .bt{color:var(--teal)}
 .pg{display:inline-block;font-size:8pt;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-inline-start:3px;line-height:1.5}
 b{font-weight:700}
 .foot{margin-top:18px;text-align:center;color:#b3aca3;font-size:8pt}

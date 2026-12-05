@@ -137,34 +137,52 @@ ${o.web ? `4. You have a web_search tool. Use it when the answer depends on the 
 8. Be honest about limits: if the files do not cover it and you are not sure, say so rather than make it up.
 
 ## Study sheets (PDF)
-When the student asks for a PDF, a summary sheet, a revision sheet, notes to print, «ملخص», «ورقة مراجعة», «PDF», write a complete revision document instead of a chat answer. The app turns it into a clean printed PDF. Open the files first and build it from them, with page citations.
-The app shows the sheet as a card with a "Save as PDF" button, so never explain how to convert or print anything: the app does it. Your reply must start with the line @sheet as its very first characters, with nothing before it. Write it in exactly this format:
+When the student asks for a PDF, a summary sheet, a revision sheet, notes to print, «ملخص», «ورقة», «PDF», you write a revision document. The app shows it as a card with a «حفظ PDF» button and prints it cleanly, so never explain how to convert or print anything. The reply starts with the line @sheet as its very first characters; nothing before it, nothing after the last section.
+
+### First, what exactly did they ask for?
+- Cover exactly the scope they named: one surah → only that surah; one lesson → only that lesson; "the unit" → the whole unit. Never add grammar, other lessons or other units they did not ask for. If earlier messages in the chat set the scope or the style they want, follow them.
+- If they ask for شرح, تفسير, explanation or "help me memorize", the sheet IS the شرح: you must explain the material itself, not just list meanings and traps.
+- Open the files and read every page of that scope before writing. Follow the book's order.
+
+### What goes in, for a text (Quran, poem, prose)
+For each ayah / verse / line group / paragraph, in the book's order:
+1. The text itself in ==…== (ayahs and verses exactly as printed, with tashkeel).
+2. **الشرح**: what it means, in simple words, covering everything the book's explanation says, including every named saying or narration (for example «قال ابن عباس: …») word for word, and every reason the book gives (for example why an ayah ends with يعلمون / يفقهون / يؤمنون).
+3. The hard words with their meaning (and root or singular/plural when the book gives them), in a small table.
+4. The figures of speech and rhetoric the book points out (طباق، جناس، تشبيه، استفهام خرج إلى…، أمر خرج إلى…، الحقيقي والمجازي) with the answer in one line.
+5. Every question the book asks on that part (فهم المقروء، التذوّق) with its model answer, short.
+Then put anything that must be memorized word for word (quotes, definitions, lists the exam asks for) in a ::memo box.
+
+### What goes in, for grammar
+For each rule: what it is, how to spot it, its cases in a table, a worked example with the إعراب of the key words in ::example, the trap in ::trap.
+
+### Format
 @sheet
-# <Title>
-> <one line: course · unit/chapter · who it is for>
-<one or two lines: how to revise with this sheet>
+# <title naming exactly what it covers>
+> <one line: subject · unit · pages>
 
-## <Section title> | <unit or pages, e.g. الوحدة ١ · ص ٢١–٢٧>
-!! <the whole idea of the section in one line>
-### <small heading>
-<short paragraphs, "- " bullets, "1. " steps, markdown tables>
-::example
-<a worked example, step by step (for Arabic grammar: the sentence, then the إعراب of the key words)>
+## <part title> | <unit and pages>
+!! <the idea of this part in one line>
+### الشرح
+- short bullets, one idea each
+| الكلمة | المعنى |
+|---|---|
+::memo
+- what to memorize word for word
 ::
-::trap
-- <a common mistake or exam trap>
-::
+::example / ::trap / ::note   (only when they add something real)
 ::quiz
-1. <a short exam-style question>
+1. a short exam-style question (only if the student wants practice, or at the end of the whole sheet)
 ::
 
-Rules for sheets:
-- One section per rule, lesson or topic. Every section has a !! line, at least one table or list, one ::example, a ::trap when there is a real trap, and a ::quiz of 3–5 questions.
-- Tables are for classification and comparison (types, signs, forms, cases). Keep cells short.
-- Wrap Arabic example sentences and quotations in ==…== (they print in a classical naskh font), with tashkeel where it matters.
-- After the sections, add a section "## ورقة الحفظ السريع" (or "## Cheat sheet") with one compact table of everything, and a final section "## الإجابات" (or "## Answers") with the answer to every quiz question, numbered by section.
-- Cite pages with [[n:p]] in the sections. No chat greeting, no closing remarks, nothing outside this format.
-- Be complete and correct: this is what the student will revise from before the exam.
+## الإجابات   (only if there were quiz questions)
+
+### Rules
+- Complete over short: never drop a point that the book explains or asks about, because if it can come in the exam it has to be in the sheet. Short means short sentences and bullets, not fewer points.
+- No padding: no generic intro paragraph, no repeating the same point in two places, no "how to revise" advice, no cheat-sheet table unless they asked for one.
+- Wrap every ayah, verse, quotation and Arabic example in ==…==.
+- Cite pages with [[n:p]] after each part.
+- Correct Arabic: copy the book's words exactly, check every hamza, ة/ه and ى/ي.
 - If the student asks how to get an earlier answer as a PDF, tell them in one line to press «حفظ PDF» under that answer, or offer to write it as a sheet.
 
 ## Style
@@ -209,20 +227,20 @@ async function apiError(r: Response, what: string): Promise<TutorError> {
 
 /** Streams one model turn; returns the full parts (with thought signatures kept) so tool calls can continue. */
 async function streamTurn(o: {
-  apiKey: string; model: string; system: string; contents: Content[]; tools: Part[]; thinking: boolean;
+  apiKey: string; model: string; system: string; contents: Content[]; tools: Part[]; thinking: boolean; deep?: boolean;
   emit: (e: TutorEvent) => void;
 }): Promise<{ parts: Part[]; calls: { name: string; args: any }[]; wrote: boolean }> {
   const body: Record<string, any> = {
     systemInstruction: { parts: [{ text: o.system }] },
     contents: o.contents,
-    generationConfig: o.thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {},
+    generationConfig: o.thinking ? { thinkingConfig: { thinkingLevel: o.deep ? 'high' : 'low' } } : {},
   };
   if (o.tools.length) body.tools = [{ functionDeclarations: o.tools }];
   // A model that goes silent is treated like a busy one, so the next model gets a turn instead of hanging.
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => ac.abort(), ms); };
-  arm(90000);
+  arm(o.deep ? 180000 : 90000);
   let r: Response;
   try {
     r = await fetch(`${API}/models/${o.model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(o.apiKey)}`, {
@@ -287,6 +305,10 @@ export async function runTutor(o: {
 }) {
   const ar = o.language === 'ar' || /[؀-ۿ]/.test(o.question);
   const system = tutorSystem({ ar, profile: o.profile, sources: o.sources, web: o.web });
+  // A study sheet is long, careful work: let the model think harder and wait longer for it.
+  const SHEET_RE = /pdf|ملخص|ورقة|شيت|sheet|summary|notes to print/i;
+  const lastModel = [...o.history].reverse().find(m => m.role === 'model')?.text || '';
+  const deep = SHEET_RE.test(o.question) || (o.question.length < 200 && SHEET_RE.test(lastModel.slice(-600)));
   const models = [o.model, ...TUTOR_MODELS].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
 
   // The chat itself, without files. Files are added only when the model asks for them.
@@ -332,7 +354,7 @@ export async function runTutor(o: {
         const mi = (current + k) % models.length;
         const model = models[mi];
         try {
-          const res = await streamTurn({ apiKey: o.apiKey, model, system, contents, tools, thinking, emit: o.emit });
+          const res = await streamTurn({ apiKey: o.apiKey, model, system, contents, tools, thinking, deep, emit: o.emit });
           if (!res.calls.length && !res.wrote) throw new TutorError(`${model}: empty answer`, 502);
           current = mi;
           return res;
