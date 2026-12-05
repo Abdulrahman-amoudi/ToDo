@@ -59,7 +59,11 @@ function inline(s: string, ar: boolean): string {
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/==([^=]+)==/g, '<span class="ex">$1</span>')
     .replace(/\[\[w\d+\]\]/g, '')
-    .replace(/\[\[(?:\d+\s*[:·]\s*)?(\d+)\]\]/g, (_m, p) => `<span class="pg">${ar ? 'ص ' + toArDigits(Number(p)) : 'p. ' + p}</span>`);
+    .replace(/(?:\s*\[\[(?:\d+\s*[:·]\s*)?\d+\]\])+/g, run => {
+      const pages = [...new Set([...run.matchAll(/(\d+)\]\]/g)].map(m => Number(m[1])))].sort((a, b) => a - b);
+      const label = pages.length > 2 ? `${pages[0]}–${pages[pages.length - 1]}` : pages.join('، ');
+      return ` <span class="pg">${ar ? 'ص ' + label.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]) : 'p. ' + label}</span>`;
+    });
 }
 
 /** Markdown-lite for the inside of a section or a box. */
@@ -68,7 +72,7 @@ function blocks(lines: string[], ar: boolean): string {
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
-    if (!l.trim()) { i++; continue; }
+    if (!l.trim() || /^\s*([-*_]\s*){3,}$/.test(l)) { i++; continue; }
     const box = /^::\s*(example|trap|quiz|note|memo)\s*$/i.exec(l);
     if (box) {
       const kind = box[1].toLowerCase() as Box;
@@ -98,6 +102,7 @@ function blocks(lines: string[], ar: boolean): string {
       out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
       continue;
     }
+    if (/^\s*(\[\[[^\]]+\]\]\s*)+$/.test(l)) { i++; continue; }
     const para: string[] = [];
     while (i < lines.length && lines[i].trim() && !/^(::|!!|#|\s*\||\s*([-•*]|\d+[.)])\s+)/.test(lines[i])) para.push(inline(lines[i++], ar));
     if (para.length) out.push(`<p>${para.join('<br>')}</p>`);
@@ -124,7 +129,7 @@ export function sheetToHtml(text: string): string {
       parts.push({ title: t.trim(), meta: m.join('|').trim(), lines: [] });
     } else parts[parts.length - 1].lines.push(lines[i]);
   }
-  const long = parts.length >= 3 && src.length / Math.max(1, parts.length) > 1100;
+  const long = parts.length >= 5 && src.length / Math.max(1, parts.length) > 1100;
   const num = (n: number) => (ar ? toArDigits(n) : String(n));
 
   const cover = `<section class="cover${long ? ' full' : ''}">
