@@ -863,3 +863,7 @@ html[data-theme] .tk-check.tk-check-sm svg{width:12px;height:12px}
 .tk-notes{width:100%;min-height:56px;padding:8px 10px;border:1px solid var(--vs-line);border-radius:10px;background:transparent;color:var(--vs-text);font:400 14px/1.5 var(--vs-sans);resize:vertical;outline:none}
 .tk-notes:focus{border-color:var(--theme-primary)}
 @media (max-width:560px){html[data-theme] .tk-detail{padding-inline-start:12px}.tk-add-opts{width:100%;justify-content:flex-end}}
+
+.ch-actions{display:flex;gap:6px;margin-top:8px}
+.ch-actions button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--vs-line);border-radius:999px;background:transparent;color:var(--vs-muted);font:500 12.5px var(--vs-sans);cursor:pointer}
+.ch-actions button:hover{color:var(--vs-text);background:var(--vs-hover)}

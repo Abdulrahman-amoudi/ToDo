@@ -13,7 +13,7 @@
  *   markdown tables, "- " and "1. " lists.
  */
 
-export const isSheet = (text: string) => /^\s*@sheet\b/.test(text);
+export const isSheet = (text: string) => /(^|\n)[^\S\n]*@sheet\b/.test(text);
 
 export type SheetInfo = { title: string; kicker: string; sections: string[] };
 
@@ -37,7 +37,11 @@ export function sheetAsChat(text: string): string {
     .join('\n');
 }
 
-const body = (text: string) => text.replace(/\r/g, '').replace(/^\s*@sheet[^\n]*\n?/, '');
+/** Everything after the @sheet line (models sometimes write a line or two before it). */
+const body = (text: string) => { const t = text.replace(/\r/g, ''); const m = /(^|\n)[^\S\n]*@sheet[^\n]*\n?/.exec(t); return m ? t.slice(m.index + m[0].length) : t; };
+
+/** Any tutor answer as a printable sheet, titled with the question when it has no title of its own. */
+export const answerAsSheet = (text: string, title: string) => (isSheet(text) ? text : `@sheet\n${/^#\s/m.test(text) ? '' : `# ${title.replace(/\n/g, ' ').slice(0, 90)}\n`}${text}`);
 
 type Box = 'example' | 'trap' | 'quiz' | 'note';
 const BOX_LABEL: Record<Box, { en: string; ar: string }> = {

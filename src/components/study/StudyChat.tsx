@@ -4,7 +4,7 @@ import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu, C
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
-import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet } from '@/lib/study/sheetPdf';
+import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
@@ -248,6 +248,12 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">
                     {m.web.map(w => <a key={w.n} href={w.url} target="_blank" rel="noreferrer"><b>w{w.n}</b>{w.title}</a>)}
+                  </div>
+                )}
+                {!m.error && !isSheet(m.text) && m.text.length > 300 && !(busy && i === messages.length - 1) && (
+                  <div className="ch-actions">
+                    <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Download size={13} /> {L('Save as PDF', 'حفظ PDF')}</button>
+                    <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
                   </div>
                 )}
               </>
