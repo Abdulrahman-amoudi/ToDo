@@ -97,9 +97,16 @@ function blocks(lines: string[], ar: boolean): string {
     }
     if (/^\s*([-•*]|\d+[.)])\s+/.test(l)) {
       const ordered = /^\s*\d/.test(l);
-      const items: string[] = [];
-      while (i < lines.length && /^\s*([-•*]|\d+[.)])\s+/.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(/^\s*([-•*]|\d+[.)])\s+/, ''), ar)}</li>`);
-      out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
+      // Indented bullets under an item become a nested list inside it.
+      const items: { text: string; subs: string[] }[] = [];
+      while (i < lines.length && /^\s*([-•*]|\d+[.)])\s+/.test(lines[i])) {
+        const raw = lines[i++];
+        const text = inline(raw.replace(/^\s*([-•*]|\d+[.)])\s+/, ''), ar);
+        if (/^\s{2,}/.test(raw) && items.length) items[items.length - 1].subs.push(text);
+        else items.push({ text, subs: [] });
+      }
+      const lis = items.map(it => `<li>${it.text}${it.subs.length ? `<ul>${it.subs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</li>`).join('');
+      out.push(ordered ? `<ol>${lis}</ol>` : `<ul>${lis}</ul>`);
       continue;
     }
     if (/^\s*(\[\[[^\]]+\]\]\s*)+$/.test(l)) { i++; continue; }
@@ -139,7 +146,7 @@ export function sheetToHtml(text: string): string {
   ${intro.some(l => l.trim()) ? `<div class="how">${blocks(intro, ar)}</div>` : ''}
 </section>`;
 
-  const secs = parts.map((p, i) => `<section class="sec${long ? ' brk' : ''}">
+  const secs = parts.map((p, i) => `<section class="sec">
   <div class="head"><span class="n">${num(i + 1)}</span><h2>${inline(p.title, ar)}</h2>${p.meta ? `<span class="meta">${inline(p.meta, ar)}</span>` : ''}</div>
   ${blocks(p.lines, ar)}
 </section>`).join('\n');
@@ -190,6 +197,8 @@ tr:nth-child(even) td{background:#fcfaf6}
 td.k{font-weight:700}
 ol,ul{margin:2px 0 6px;padding-inline-start:20px}
 li{margin:1px 0}
+li>ul{margin:2px 0 3px;list-style:circle}
+ol>li{margin:4px 0}
 .box{border-radius:6px;padding:7px 11px;margin:7px 0 9px;break-inside:avoid}
 .box .bt{font-weight:700;margin-bottom:2px}
 .box p{margin:2px 0}

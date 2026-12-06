@@ -1,5 +1,6 @@
 'use client';
 
+import ExamCountdown from '@/components/home/ExamCountdown';
 import { useState, useEffect, useCallback, useRef, useMemo, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -2386,7 +2387,7 @@ export default function Home() {
               <div className="vs-head tk-head">
                 <div className="min-w-0">
                   <h1 className="vs-h1">{locale === 'ar' ? 'القوائم' : 'Lists'}</h1>
-                  <p className="vs-lede"><b>{todos.filter(x => !x.completed).length}</b> open across <b>{categories.length}</b> lists</p>
+                  <p className="vs-lede"><b>{todos.filter(x => !x.completed).length}</b>{tr(' open across ', ' مفتوحة في ')}<b>{categories.length}</b>{tr(' lists', ' قوائم')}</p>
                 </div>
               </div>
             ) : (
@@ -2395,14 +2396,14 @@ export default function Home() {
                 <div className="min-w-0">
                   {!isListView && activeTab === 'lists' && (
                     <button className="tk-back" onClick={() => { setIsListView(true); setShowStudyExplorer(false); }}>
-                      <ArrowLeft size={14} /> All lists
+                      <ArrowLeft size={14} /> {tr('All lists', 'كل القوائم')}
                     </button>
                   )}
-                  <h1 className="vs-h1">{activeTab === 'lists' ? activeCatObj?.name : 'Today'}</h1>
+                  <h1 className="vs-h1">{activeTab === 'lists' ? activeCatObj?.name : tr('Today', 'اليوم')}</h1>
                   <p className="vs-lede">
                     {!isListView && activeTab === 'lists' && activeCatObj?.type === 'study'
-                      ? 'Study workspace'
-                      : totalCount ? <><b>{completedCount}</b> of <b>{totalCount}</b> done</> : 'No tasks yet'}
+                      ? tr('Study workspace', 'مساحة دراسة')
+                      : totalCount ? <><b>{completedCount}</b>{tr(' of ', ' من ')}<b>{totalCount}</b>{tr(' done', ' منجزة')}</> : tr('No tasks yet', 'لسا ما في مهام')}
                   </p>
                   {totalCount > 0 && !(activeTab === 'lists' && activeCatObj?.type === 'study') && (
                     <div className="tk-progress" role="progressbar" aria-valuenow={Math.round((completedCount / totalCount) * 100)} aria-valuemin={0} aria-valuemax={100}>
@@ -2422,7 +2423,7 @@ export default function Home() {
           <div className={`rounded-t-3xl sm:rounded-3xl p-6 w-full max-w-md shadow-2xl animate-pop-in ${isDark ? 'bg-slate-900 border border-slate-800' : 'bg-white'}`}
             onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
-              <h2 className={`text-lg font-semibold ${t.textPrimary}`}>New Task</h2>
+              <h2 className={`text-lg font-semibold ${t.textPrimary}`}>{tr('New Task', 'مهمة جديدة')}</h2>
               <button onClick={() => setShowAddModal(false)} className={`p-1.5 rounded-full ${isDark ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-gray-100 text-gray-400 hover:text-gray-700'}`}><X size={18}/></button>
             </div>
             
@@ -2449,7 +2450,7 @@ export default function Home() {
                 onBlur={() => {
                   triggerMascot('idle', 'neutre');
                 }}
-                placeholder="What needs to be done?"
+                placeholder={tr('What needs to be done?', 'شو بدك تعمل؟')}
                 rows={3}
                 className={`w-full rounded-2xl py-4 px-4 text-base font-medium transition-all mb-4 outline-none resize-none custom-scrollbar ${t.input}`}
               />
@@ -2487,7 +2488,7 @@ export default function Home() {
 
               {/* Habit Toggle */}
               <div className="flex items-center justify-between mb-4 px-1">
-                <span className={`text-sm font-semibold ${t.textPrimary}`}>Make it a Habit</span>
+                <span className={`text-sm font-semibold ${t.textPrimary}`}>{tr('Make it a Habit', 'خليها عادة')}</span>
                 <button
                   type="button"
                   onClick={() => setIsHabit(!isHabit)}
@@ -2512,7 +2513,7 @@ export default function Home() {
                   >
                     {/* Days Selector */}
                     <div>
-                      <span className={`text-[10px] font-bold uppercase tracking-wider block mb-2 ${t.textMuted}`}>Repeat Days (Leave empty for every day)</span>
+                      <span className={`text-[10px] font-bold uppercase tracking-wider block mb-2 ${t.textMuted}`}>{tr('Repeat Days (Leave empty for every day)', 'أيام التكرار (فاضي = كل يوم)')}</span>
                       <div className="flex justify-between gap-1">
                         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
                           const isSelected = habitDays.includes(day);
@@ -2544,7 +2545,7 @@ export default function Home() {
 
                     {/* Frequency Selector */}
                     <div className="flex items-center justify-between border-t border-dashed border-gray-100 dark:border-slate-800 pt-3">
-                      <span className={`text-xs font-bold uppercase tracking-wider ${t.textMuted}`}>Times per day</span>
+                      <span className={`text-xs font-bold uppercase tracking-wider ${t.textMuted}`}>{tr('Times per day', 'مرات باليوم')}</span>
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
@@ -2706,11 +2707,11 @@ export default function Home() {
           <div className="vs-page space-y-8">
             <header className="vs-head">
               <div className="min-w-0">
-                <p className="vs-date">{new Date().toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}{studyStreak > 0 ? ` · ${studyStreak}-day streak` : ''}</p>
+                <p className="vs-date">{new Date().toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}{studyStreak > 0 ? tr(` · ${studyStreak}-day streak`, ` · ${studyStreak} أيام متتالية`) : ''}</p>
                 <h1 className="vs-h1">{vsGreeting}.</h1>
                 <p className="vs-lede">
                   {vsOverdue > 0 ? <><b className="vs-late">{vsOverdue} overdue</b>, </> : null}
-                  <b>{todos.filter(td => !td.completed).length}</b> open tasks and <b>{vaultNotes.length}</b> documents in your library.
+                  {tr('', 'عندك ')}<b>{todos.filter(td => !td.completed).length}</b>{tr(' open tasks and ', ' مهام مفتوحة و')}<b>{vaultNotes.length}</b>{tr(' documents in your library.', ' ملفات بمكتبتك.')}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -2761,19 +2762,20 @@ export default function Home() {
                   <div className="vs-panel">
                     <div className="vs-week">{vsWeek.map((d, i) => <div key={d.date} className="vs-bar-col"><div className={`vs-bar ${i === vsWeek.length - 1 ? 'is-today' : ''}`} style={{ height: `${Math.max(4, (d.count / vsWeekMax) * 100)}%` }} title={`${d.count} on ${d.label}`} /><span>{new Date(d.date).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { weekday: 'narrow' })}</span></div>)}</div>
                     <div className="vs-stats">
-                      <div><b>{todos.filter(td => td.completed).length}</b><span>tasks done</span></div>
-                      <div><b>{vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords}</b><span>words in vault</span></div>
-                      <div><b>{studyStreak}</b><span>day streak</span></div>
+                      <div><b>{todos.filter(td => td.completed).length}</b><span>{tr('tasks done', 'مهام منجزة')}</span></div>
+                      <div><b>{vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords}</b><span>{tr('words in vault', 'كلمة بالمكتبة')}</span></div>
+                      <div><b>{studyStreak}</b><span>{tr('day streak', 'أيام متتالية')}</span></div>
                     </div>
                   </div>
                 </section>
+                <ExamCountdown />
                 <section>
                   <div className="vs-sec"><h2>{tr('Lists', 'القوائم')}</h2><button onClick={() => { setActiveTab('lists'); setIsListView(true); }}>{tr('All', 'الكل')}</button></div>
                   <div className="vs-panel">
                     {categories.map(c => (
                       <button key={c.id} className="vs-row" onClick={() => { setActiveTab('lists'); handleCategoryClick(c); }}>
                         <span className={`vs-dot ${c.type === 'study' ? 'is-study' : ''}`} />
-                        <span className="vs-row-main"><span className="vs-row-title">{c.name}</span><span className="vs-row-sub">{c.type === 'study' ? 'Study' : `${todos.filter(td => td.categoryId === c.id && !td.completed).length} open`}</span></span>
+                        <span className="vs-row-main"><span className="vs-row-title">{c.name}</span><span className="vs-row-sub">{c.type === 'study' ? tr('Study', 'دراسة') : tr(`${todos.filter(td => td.categoryId === c.id && !td.completed).length} open`, `${todos.filter(td => td.categoryId === c.id && !td.completed).length} مفتوحة`)}</span></span>
                         <ChevronRight size={16} className="vs-chev" />
                       </button>
                     ))}
@@ -2809,17 +2811,17 @@ export default function Home() {
                 onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setLibDrag(true); } }}
                 onDragLeave={e => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) setLibDrag(false); }}
                 onDrop={e => { e.preventDefault(); setLibDrag(false); libUpload(Array.from(e.dataTransfer.files)); }}>
-                {libDrag && <div className="lb-drop" aria-hidden><div>Drop PDFs to upload to <b>{libFolder === 'all' ? 'Documents' : libFolder}</b></div></div>}
+                {libDrag && <div className="lb-drop" aria-hidden><div>{tr('Drop PDFs to upload to ', 'أفلت الملفات للرفع إلى ')}<b>{libFolder === 'all' ? tr('Documents', 'الملفات') : libFolder}</b></div></div>}
                 <header className="vs-head">
-                  <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} documents · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} words</p>
+                  <div><h1 className="vs-h1">{locale === 'ar' ? 'المكتبة' : 'Library'}</h1><p className="vs-lede">{vaultNotes.length} {tr('documents', 'ملفات')} · {vsWords >= 1000 ? `${(vsWords / 1000).toFixed(1)}k` : vsWords} {tr('words', 'كلمة')}</p>
                     <div className="lb-tabs" role="tablist" aria-label="Library view">
                       <button role="tab" aria-selected={libTab === 'docs'} className={libTab === 'docs' ? 'is-on' : ''} onClick={() => setLibTab('docs')}>{tr('Documents', 'الملفات')}</button>
-                      <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>Highlights &amp; notes</button>
+                      <button role="tab" aria-selected={libTab === 'highlights'} className={libTab === 'highlights' ? 'is-on' : ''} onClick={() => setLibTab('highlights')}>{tr('Highlights & notes', 'التظليل والملاحظات')}</button>
                     </div>
                   </div>
                   <div className="lb-head-actions">
                     <button className="vs-btn" onClick={() => libSync()} disabled={!!libBusy} title="Bring in the Markdown notes from an Obsidian vault folder on this device">{tr('Sync vault folder', 'مزامنة مجلد')}</button>
-                    <button className="vs-btn is-primary" onClick={() => libFileRef.current?.click()} disabled={!!libBusy}><Plus size={14} /> Upload PDF{libFolder !== 'all' ? <span className="lb-upload-to"> to {libFolder}</span> : ''}</button>
+                    <button className="vs-btn is-primary" onClick={() => libFileRef.current?.click()} disabled={!!libBusy}><Plus size={14} /> {tr('Upload PDF', 'رفع PDF')}{libFolder !== 'all' ? <span className="lb-upload-to"> {tr('to', 'إلى')} {libFolder}</span> : ''}</button>
                   </div>
                   <input ref={libFileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; libUpload(f); }} />
                   <input ref={libDirRef} type="file" hidden multiple {...({ webkitdirectory: '', directory: '' } as any)} onChange={e => { const fl = e.target.files; if (fl && fl.length) libSync(fl); e.target.value = ''; }} />
@@ -2827,12 +2829,12 @@ export default function Home() {
                 {false ? null : (
                   <>
                     <div className="vs-toolbar">
-                      <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder={libTab === 'docs' ? "Search by name, folder or tag" : "Search highlights and notes"} aria-label="Search library" /></div>
+                      <div className="vs-search"><input value={libQuery} onChange={e => setLibQuery(e.target.value)} placeholder={libTab === 'docs' ? tr('Search by name, folder or tag', 'ابحث بالاسم أو المجلد') : tr('Search highlights and notes', 'ابحث بالتظليل والملاحظات')} aria-label="Search library" /></div>
                       {libTab === 'docs' && <>
                       <div className="vs-seg" role="tablist">
-                        {(['all', 'pdf', 'note'] as const).map(f => <button key={f} role="tab" aria-selected={libFilter === f} className={libFilter === f ? 'is-on' : ''} onClick={() => setLibFilter(f)}>{f === 'all' ? 'All' : f === 'pdf' ? 'PDFs' : 'Notes'}</button>)}
+                        {(['all', 'pdf', 'note'] as const).map(f => <button key={f} role="tab" aria-selected={libFilter === f} className={libFilter === f ? 'is-on' : ''} onClick={() => setLibFilter(f)}>{f === 'all' ? tr('All', 'الكل') : f === 'pdf' ? 'PDF' : tr('Notes', 'ملاحظات')}</button>)}
                       </div>
-                      <label className="lb-sort">Sort
+                      <label className="lb-sort">{tr('Sort', 'ترتيب')}
                         <select value={libView.sort} onChange={e => setLibView({ sort: e.target.value as LibView['sort'] })} aria-label="Sort documents">
                           <option value="updated">{tr('Last updated', 'آخر تعديل')}</option><option value="opened">{tr('Last opened', 'آخر فتح')}</option><option value="name">{tr('Name', 'الاسم')}</option><option value="size">{tr('Longest first', 'الأطول أولاً')}</option>
                         </select>
@@ -2888,7 +2890,7 @@ export default function Home() {
                             <span className="vs-num vs-muted">{n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</span>
                             {docMenu(n)}
                           </div>
-                        )) : <div className="vs-empty">{vaultNotes.length ? (libFolder !== 'all' && !libQuery ? <>This folder is empty. Drop PDFs here, <button onClick={() => libFileRef.current?.click()}>upload</button>, or move documents in from their “…” menu.</> : 'Nothing matches that search.') : <>No documents yet. Drop PDFs anywhere on this page or <button onClick={() => libFileRef.current?.click()}>upload a PDF</button>.</>}</div>}
+                        )) : <div className="vs-empty">{vaultNotes.length ? (libFolder !== 'all' && !libQuery ? <>{tr('This folder is empty. ', 'هالمجلد فاضي. ')}<button onClick={() => libFileRef.current?.click()}>{tr('Upload a PDF', 'ارفع PDF')}</button>{tr(', or move documents in from their “…” menu.', '، أو انقل ملفات له من قائمة «…».')}</> : tr('Nothing matches that search.', 'ما في نتائج.')) : <>{tr('No documents yet. ', 'لسا ما في ملفات. ')}<button onClick={() => libFileRef.current?.click()}>{tr('Upload a PDF', 'ارفع PDF')}</button>.</>}</div>}
                     </div>
                     )}
                   </>
@@ -3000,7 +3002,7 @@ export default function Home() {
                           }`}
                         >
                           <ArrowLeft size={14} />
-                          <span>Exit Quiz</span>
+                          <span>{tr('Exit Quiz', 'إنهاء الاختبار')}</span>
                         </button>
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] border border-[var(--theme-primary)]/30">
@@ -3093,7 +3095,7 @@ export default function Home() {
                   <div className="vs-panel sh-explorer">
                     <div className="sh-bar">
                       <button className="tk-back" onClick={() => setShowStudyExplorer(false)}><ArrowLeft size={14} /> {activeCatObj.name}</button>
-                      <span>Upload, sync or open a document</span>
+                      <span>{tr('Upload, sync or open a document', 'ارفع أو افتح ملف')}</span>
                     </div>
                     <div className="flex-1 overflow-hidden">
                       <NoteExplorer 

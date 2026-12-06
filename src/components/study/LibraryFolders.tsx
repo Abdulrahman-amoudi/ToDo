@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
+import { useTr } from '@/lib/i18n/useLanguage';
 import { FolderPlus, MoreHorizontal, Folder } from 'lucide-react';
 
 type Props = {
@@ -28,13 +29,14 @@ function Popover({ open, onClose, children, className = '' }: { open: boolean; o
 }
 
 function NameForm({ initial = '', cta, onSubmit, onCancel }: { initial?: string; cta: string; onSubmit: (v: string) => void; onCancel: () => void }) {
+  const tr = useTr();
   const [v, setV] = useState(initial);
   return (
     <form className="lb-pop-form" onSubmit={e => { e.preventDefault(); if (v.trim()) onSubmit(v.trim()); }}>
-      <input autoFocus value={v} onChange={e => setV(e.target.value)} placeholder="Folder name, e.g. Uni/Cyber" aria-label="Folder name" maxLength={80}
+      <input autoFocus value={v} onChange={e => setV(e.target.value)} placeholder={tr('Folder name, e.g. Uni/Cyber', 'اسم المجلد، مثلًا: عربي')} aria-label="Folder name" maxLength={80}
         onKeyDown={e => { if (e.key === 'Escape') onCancel(); }} />
       <div className="lb-pop-actions">
-        <button type="button" className="vs-btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="vs-btn" onClick={onCancel}>{tr('Cancel', 'إلغاء')}</button>
         <button type="submit" className="vs-btn is-primary" disabled={!v.trim()}>{cta}</button>
       </div>
     </form>
@@ -42,13 +44,14 @@ function NameForm({ initial = '', cta, onSubmit, onCancel }: { initial?: string;
 }
 
 export default function LibraryFolders({ folders, total, active, onSelect, onCreate, onRename, onRemove }: Props) {
+  const tr = useTr();
   const [creating, setCreating] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
 
   return (
     <div className="lb-folders" role="tablist" aria-label="Folders">
-      <button role="tab" aria-selected={active === 'all'} className={`lb-chip ${active === 'all' ? 'is-on' : ''}`} onClick={() => onSelect('all')}>All <small>{total}</small></button>
+      <button role="tab" aria-selected={active === 'all'} className={`lb-chip ${active === 'all' ? 'is-on' : ''}`} onClick={() => onSelect('all')}>{tr('All', 'الكل')} <small>{total}</small></button>
       {folders.map(f => (
         <span key={f.name} className={`lb-chip-wrap ${active === f.name ? 'is-on' : ''}`}>
           <button role="tab" aria-selected={active === f.name} className={`lb-chip ${active === f.name ? 'is-on' : ''}`} onClick={() => onSelect(f.name)}>
@@ -60,12 +63,12 @@ export default function LibraryFolders({ folders, total, active, onSelect, onCre
           </button>
           <Popover open={menuFor === f.name} onClose={() => { setMenuFor(null); setRenaming(null); }}>
             {renaming === f.name ? (
-              <NameForm initial={f.name} cta="Rename" onCancel={() => setRenaming(null)} onSubmit={v => { onRename(f.name, v); setMenuFor(null); setRenaming(null); }} />
+              <NameForm initial={f.name} cta={tr('Rename', 'إعادة تسمية')} onCancel={() => setRenaming(null)} onSubmit={v => { onRename(f.name, v); setMenuFor(null); setRenaming(null); }} />
             ) : (
               <div className="lb-pop-menu" role="menu">
-                <button role="menuitem" onClick={() => setRenaming(f.name)}>Rename folder</button>
+                <button role="menuitem" onClick={() => setRenaming(f.name)}>{tr('Rename folder', 'غيّر اسم المجلد')}</button>
                 {f.count === 0
-                  ? <button role="menuitem" className="is-danger" onClick={() => { onRemove(f.name); setMenuFor(null); }}>Remove empty folder</button>
+                  ? <button role="menuitem" className="is-danger" onClick={() => { onRemove(f.name); setMenuFor(null); }}>{tr('Remove empty folder', 'احذف المجلد الفاضي')}</button>
                   : <p className="lb-pop-hint">To remove this folder, move or delete its {f.count} document{f.count === 1 ? '' : 's'} first.</p>}
               </div>
             )}
@@ -73,9 +76,9 @@ export default function LibraryFolders({ folders, total, active, onSelect, onCre
         </span>
       ))}
       <span className="lb-chip-wrap">
-        <button className="lb-chip lb-chip-new" data-pop-anchor aria-expanded={creating} onClick={() => setCreating(v => !v)}><FolderPlus size={14} /> New folder</button>
+        <button className="lb-chip lb-chip-new" data-pop-anchor aria-expanded={creating} onClick={() => setCreating(v => !v)}><FolderPlus size={14} /> {tr('New folder', 'مجلد جديد')}</button>
         <Popover open={creating} onClose={() => setCreating(false)}>
-          <NameForm cta="Create" onCancel={() => setCreating(false)} onSubmit={v => { onCreate(v); setCreating(false); }} />
+          <NameForm cta={tr('Create', 'إنشاء')} onCancel={() => setCreating(false)} onSubmit={v => { onCreate(v); setCreating(false); }} />
         </Popover>
       </span>
     </div>

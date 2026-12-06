@@ -20,6 +20,10 @@ type Props = {
   /** The Gemini key from the account; the browser copy is only a fallback. */
   apiKey?: string;
   onOpenSource?: (path: string, page: number) => void;
+  /** A question sent from outside (e.g. the PDF viewer's "Ask about this page"); a new id sends it. */
+  pending?: { id: number; text: string } | null;
+  /** Hide the big header when the chat sits inside a narrow side panel. */
+  compact?: boolean;
 };
 
 const store = {
@@ -39,7 +43,7 @@ const MODELS = [
 const keyTail = (k: string) => k.slice(-6);
 
 /** A tutor over the student's documents: reads the real PDFs, explains beyond them, searches the web when needed. */
-export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenSource }: Props) {
+export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenSource, pending, compact }: Props) {
   const { locale } = useLanguage();
   const isAr = locale === 'ar';
   const L = (en: string, ar: string) => (isAr ? ar : en);
@@ -153,6 +157,14 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     }
   };
 
+  const sentRef = useRef(0);
+  useEffect(() => {
+    if (!pending || pending.id === sentRef.current || !refs || busy) return;
+    sentRef.current = pending.id;
+    ask(pending.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending?.id, refs, busy]);
+
   const multi = active.length > 1;
   const openCite = (src: number, page: number) => {
     const s = active[Math.max(0, src - 1)];
@@ -170,15 +182,15 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     status.s === 'thinking' ? L('Thinking…', 'عم يفكر…') : null);
 
   return (
-    <div className="ch" dir={isAr ? 'rtl' : 'ltr'}>
-      <header className="ch-head">
+    <div className="ch">
+      <header className={`ch-head ${compact ? 'is-compact' : ''}`}>
         <div>
           <h2 dir="auto">{scopeLabel}</h2>
           <p className="qz-note">{refs ? L(`${active.length} of ${refs.length} ${refs.length === 1 ? 'file' : 'files'} on · your tutor`, `${active.length} من ${refs.length} ${refs.length === 1 ? 'ملف' : 'ملفات'} شغّالة · مدرّسك الخاص`) : L('Getting your files…', 'عم يجهّز ملفاتك…')}</p>
         </div>
         <div className="ch-tools">
           <button className={`ch-tool ${web ? 'is-on' : ''}`} onClick={() => { setWeb(!web); store.set(WEB_KEY, !web); }} title={L('Web search', 'البحث بالإنترنت')} aria-pressed={web}>
-            <Globe size={14} /> {L('Web', 'إنترنت')}
+            <Globe size={14} /> <span className="ch-tool-l">{L('Web', 'إنترنت')}</span>
           </button>
           <div className="ch-model" ref={modelRef}>
             <button type="button" className={`ch-tool ${modelOpen ? 'is-on' : ''}`} onClick={() => setModelOpen(v => !v)} aria-haspopup="listbox" aria-expanded={modelOpen} title={L('Model', 'الموديل')}>
@@ -196,9 +208,9 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
             )}
           </div>
           <button className={`ch-tool ${showProfile ? 'is-on' : ''}`} onClick={() => setShowProfile(!showProfile)} title={L('About me', 'عنّي')}>
-            <UserRound size={14} /> {L('About me', 'عنّي')}
+            <UserRound size={14} /> <span className="ch-tool-l">{L('About me', 'عنّي')}</span>
           </button>
-          {messages.length > 0 && <button className="ch-tool" onClick={() => { setMessages([]); store.set(msgKey, []); }}><RotateCcw size={13} /> {L('New', 'جديدة')}</button>}
+          {messages.length > 0 && <button className="ch-tool" onClick={() => { setMessages([]); store.set(msgKey, []); }}><RotateCcw size={13} /> <span className="ch-tool-l">{L('New', 'جديدة')}</span></button>}
         </div>
       </header>
 

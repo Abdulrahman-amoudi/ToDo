@@ -33,7 +33,7 @@ export function usePdfReaderUX({ docKey, numPages, pageNumber, setPageNumber, zo
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null') as { p?: number; z?: number } | null;
       if (saved?.p && saved.p >= 1 && saved.p <= numPages) setPageNumber(() => saved.p!);
-      if (saved?.z) setZoomLevel(() => clampZoom(saved.z!));
+      if (saved?.z && window.innerWidth >= 640) setZoomLevel(() => clampZoom(saved.z!));
     } catch {}
   }, [key, numPages, setPageNumber, setZoomLevel]);
 
@@ -90,6 +90,41 @@ export function usePdfReaderUX({ docKey, numPages, pageNumber, setPageNumber, zo
     el.addEventListener('wheel', onWheel, { passive: true });
     return () => el.removeEventListener('wheel', onWheel);
   }, [scrollEl, numPages, setPageNumber]);
+}
+
+/** Two-finger pinch on phones: the page scales live with CSS, then re-renders at the new zoom on release. */
+export function usePinchZoom(scrollEl: React.RefObject<HTMLDivElement | null>, zoomLevel: number, setZoomLevel: (fn: (z: number) => number) => void) {
+  const zoomRef = useRef(zoomLevel);
+  zoomRef.current = zoomLevel;
+  useEffect(() => {
+    const el = scrollEl.current;
+    if (!el) return;
+    let d0 = 0, ratio = 1, target: HTMLElement | null = null;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      d0 = dist(e.touches); ratio = 1;
+      target = el.querySelector('.react-pdf__Page, .rd-page') as HTMLElement | null || (el.firstElementChild as HTMLElement | null);
+      if (target) target.style.transformOrigin = 'top center';
+    };
+    const move = (e: TouchEvent) => {
+      if (!d0 || e.touches.length !== 2) return;
+      e.preventDefault();
+      ratio = Math.min(3 / zoomRef.current, Math.max(0.4 / zoomRef.current, dist(e.touches) / d0));
+      if (target) target.style.transform = `scale(${ratio})`;
+    };
+    const end = (e: TouchEvent) => {
+      if (!d0 || e.touches.length >= 2) return;
+      if (target) target.style.transform = '';
+      const r = ratio; d0 = 0; target = null;
+      if (Math.abs(r - 1) > 0.03) setZoomLevel(z => clampZoom(z * r));
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
+  }, [scrollEl, setZoomLevel]);
 }
 
 /** Pages whose text contains every word of the query (case- and diacritic-insensitive), with a short snippet. */

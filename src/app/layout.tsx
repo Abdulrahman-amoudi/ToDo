@@ -92,6 +92,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 } catch (e) {}
 
                 localStorage.removeItem('vibe_look');
+                if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+                  window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+                }
 
                 let lang = localStorage.getItem('vibe_language');
                 document.documentElement.setAttribute('dir', 'ltr');

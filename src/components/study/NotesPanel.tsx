@@ -35,6 +35,7 @@ import type { QuizResponse } from '@/types/quiz';
 import { StudyMarkdownRenderer } from './StudyMarkdownRenderer';
 import { BloubMascot } from '@/components/BloubMascot';
 import { useLanguage } from '@/lib/i18n/useLanguage';
+import StudyChat from './StudyChat';
 
 export interface NoteData {
   text: string;
@@ -74,6 +75,10 @@ export interface NotesPanelProps {
   onToggleBook?: () => void;
   mascotShape?: string;
   mascotColor?: string;
+  /** The open document; when given, the AI tab is the full tutor scoped to it. */
+  chatNote?: any;
+  chatPending?: { id: number; text: string } | null;
+  onOpenSource?: (path: string, page: number) => void;
 }
 
 interface ChatMessage {
@@ -101,6 +106,9 @@ export const NotesPanel = React.memo(function NotesPanel({
   isDark = true,
   initialNote,
   initialTab,
+  chatNote,
+  chatPending,
+  onOpenSource,
   onChange,
   onDirty,
   panelMode = 'expanded',
@@ -129,6 +137,7 @@ export const NotesPanel = React.memo(function NotesPanel({
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+  useEffect(() => { if (chatPending) setActiveTab('ai'); }, [chatPending?.id]);
 
   const [localNote, setLocalNote] = useState<NoteData>(() => {
     if (typeof window !== 'undefined') {
@@ -1383,7 +1392,9 @@ export const NotesPanel = React.memo(function NotesPanel({
   const notebookBody = (
     <div className="flex flex-col h-full w-full overflow-hidden select-none">
       {panelHeader}
-      {activeTab === 'ai' && renderAiStudio()}
+      {activeTab === 'ai' && (chatNote
+        ? <div className="np-tutor flex-1 min-h-0 flex flex-col"><StudyChat compact scopeKey={`doc:${chatNote.relativePath}`} scopeLabel={String(chatNote.title || docTitle).replace(/\.pdf(\.md)?$/i, '')} notes={[chatNote]} apiKey={apiKey} pending={chatPending} onOpenSource={onOpenSource} /></div>
+        : renderAiStudio())}
       {activeTab === 'notes' && renderNotesPad()}
       {activeTab === 'quiz' && renderQuizStudio()}
     </div>

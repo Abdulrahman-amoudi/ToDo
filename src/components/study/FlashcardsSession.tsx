@@ -73,7 +73,7 @@ export default function FlashcardsSession({ note }: { note: ParsedObsidianNote }
   if (view === 'making') return <div className="qz-state" role="status"><Loader2 size={22} className="animate-spin" /><h2>{L('Making your cards', 'جارٍ تجهيز البطاقات')}</h2><p>{L(`${count} cards from ${note.title}.`, `${count} بطاقة من ${note.title}.`)}</p></div>;
 
   if (view === 'setup') return (
-    <form className="qz-setup" dir={isAr ? 'rtl' : 'ltr'} onSubmit={e => { e.preventDefault(); make(); }}>
+    <form className="qz-setup" onSubmit={e => { e.preventDefault(); make(); }}>
       <h2>{L('Make flashcards', 'اعمل بطاقات مراجعة')}</h2>
       <p className="qz-setup-doc" dir="auto">{note.title.replace(/\.pdf$/i, '')}</p>
       {error && <p className="fc-error" role="alert">{error}</p>}
@@ -98,7 +98,7 @@ export default function FlashcardsSession({ note }: { note: ParsedObsidianNote }
   if (view === 'review' && current) {
     const left = queue.length;
     return (
-      <div className="fc" dir={isAr ? 'rtl' : 'ltr'}>
+      <div className="fc">
         <div className="fc-top"><button className="qz-link" onClick={() => setView('home')}>{L('Stop', 'إيقاف')}</button><span className="qz-summary">{L(`${left} left`, `باقي ${left}`)}</span></div>
         <button className={`fc-card ${flipped ? 'is-flipped' : ''}`} onClick={() => setFlipped(f => !f)} aria-label={flipped ? L('Show question', 'أظهر السؤال') : L('Show answer', 'أظهر الجواب')}>
           <span className="fc-face fc-front" dir="auto"><small>{L('Question', 'سؤال')}</small>{current.front}</span>
@@ -128,7 +128,7 @@ export default function FlashcardsSession({ note }: { note: ParsedObsidianNote }
 
   // home: the deck
   return (
-    <div className="fc-home" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className="fc-home">
       <h2>{L('Flashcards', 'بطاقات المراجعة')}</h2>
       <p className="qz-setup-doc" dir="auto">{note.title.replace(/\.pdf$/i, '')}</p>
       <div className="fc-stats">

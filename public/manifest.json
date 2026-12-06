@@ -1,7 +1,7 @@
 {
   "name": "Shattib",
   "short_name": "Shattib",
-  "description": "The shared to-do list for vibe coders",
+  "description": "Study, tasks and an AI tutor in one place",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#030712",

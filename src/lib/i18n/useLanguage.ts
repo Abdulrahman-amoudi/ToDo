@@ -42,7 +42,7 @@ export function useLanguage() {
   const applyDocumentDirection = (loc: Locale) => {
     if (typeof document !== 'undefined') {
       const isArabic = loc === 'ar';
-      // User preference: Never flip layout from left to right; keep it strictly LTR as original
+      // Layout never mirrors (user's choice); Arabic text itself still reads right to left (see .ar-text CSS).
       document.documentElement.setAttribute('dir', 'ltr');
       document.documentElement.setAttribute('lang', loc);
       if (isArabic) {
@@ -105,4 +105,10 @@ export function getActiveLanguage(): Locale {
     if (saved === 'ar' || saved === 'en') return saved;
   } catch {}
   return 'en';
+}
+
+/** tr('English', 'عربي'): picks the text for the current language. */
+export function useTr() {
+  const { locale } = useLanguage();
+  return (en: string, ar: string) => (locale === 'ar' ? ar : en);
 }

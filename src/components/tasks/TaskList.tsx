@@ -1,7 +1,7 @@
 'use client';
 // Task list for one list (or "Today"). Rows are memoised so ticking one task
 // re-renders only that row; edits are applied optimistically by the parent.
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, Calendar, Check, ChevronDown, Flag, Flame, ListChecks, Mic, Plus, Repeat, StickyNote, Trash2, X, FolderInput } from 'lucide-react';
 import type { Category, Subtask, Todo } from '@/types/todo';
 import { useLanguage } from '@/lib/i18n/useLanguage';
@@ -52,9 +52,30 @@ const TaskRow = memo(function TaskRow({ todo, open, onOpen, actions, today, ar, 
   const setSubs = (next: Subtask[]) => update({ subtasks: next });
   const addSub = () => { const v = newSub.trim(); if (!v) return; setSubs([...subs, { id: Date.now().toString(36), text: v, completed: false }]); setNewSub(''); };
 
+  // Phone swipe: right = done, left = delete. Only horizontal drags count, so scrolling still works.
+  const [dx, setDx] = useState(0);
+  const swipe = useRef<{ x: number; y: number; on: boolean | null } | null>(null);
+  const DONE_AT = 80, DEL_AT = 120;
+  const onTouchStart = (e: React.TouchEvent) => { if (open) return; const t = e.touches[0]; swipe.current = { x: t.clientX, y: t.clientY, on: null }; };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s0 = swipe.current; if (!s0) return;
+    const t = e.touches[0]; const mx = t.clientX - s0.x, my = t.clientY - s0.y;
+    if (s0.on === null) { if (Math.abs(mx) < 10 && Math.abs(my) < 10) return; s0.on = Math.abs(mx) > Math.abs(my) * 1.4; }
+    if (s0.on) setDx(Math.max(-160, Math.min(130, mx)));
+  };
+  const onTouchEnd = () => {
+    const d = dx; swipe.current = null; setDx(0);
+    if (d >= DONE_AT) actions.onToggle(todo);
+    else if (d <= -DEL_AT) actions.onDelete(todo.id);
+  };
+
   return (
     <li className={`tk-row ${todo.completed ? 'is-done' : ''} ${open ? 'is-open' : ''}`} data-late={late ? '1' : undefined} data-p={todo.priority}>
-      <div className="tk-main">
+      {dx !== 0 && <div className="tk-swipe" data-dir={dx > 0 ? 'done' : 'del'} data-armed={dx >= DONE_AT || dx <= -DEL_AT ? '1' : undefined} aria-hidden="true">
+        {dx > 0 ? <span><Check size={16} /> {todo.completed ? L('Undo', 'رجّعها') : L('Done', 'خلصت')}</span> : <span><Trash2 size={16} /> {L('Delete', 'احذف')}</span>}
+      </div>}
+      <div className="tk-main" style={dx ? { transform: `translateX(${dx}px)` } : undefined}
+        onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { swipe.current = null; setDx(0); }}>
         {habit && !todo.completed && freq > 1 ? (
           <button className="tk-habit" onClick={() => actions.onToggle(todo)} aria-label={L(`Log habit, ${count} of ${freq} done`, `سجّل العادة، ${count} من ${freq}`)}>
             <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" />{count > 0 && <circle cx="18" cy="18" r="15" style={{ strokeDasharray: `${(count / freq) * 94.2} 94.2` }} />}</svg>
@@ -244,7 +265,7 @@ export default function TaskList({ todos, actions, onQuickAdd, onOpenComposer, e
   const SORTS: [Sort, string, string][] = [['smart', 'Smart', 'ذكي'], ['due', 'Due date', 'الموعد'], ['priority', 'Priority', 'الأولوية'], ['newest', 'Newest', 'الأحدث'], ['az', 'A–Z', 'أبجدي']];
 
   return (
-    <div className="tk" dir={ar ? 'rtl' : undefined}>
+    <div className="tk">
       {onQuickAdd && (
         <form className="tk-add" onSubmit={submit}>
           <Plus size={18} aria-hidden="true" />

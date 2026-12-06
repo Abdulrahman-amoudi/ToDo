@@ -37,7 +37,7 @@ export default function TutorPage({ notes, apiKey, onOpenSource, onOpenSettings 
   const toggle = (p: string) => setOff(o => o.includes(p) ? o.filter(x => x !== p) : [...o, p]);
 
   return (
-    <div className="vs-page tp" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className="vs-page tp">
       <header className="vs-head">
         <div>
           <h1 className="vs-h1">{L('Tutor', 'المدرّس')}</h1>

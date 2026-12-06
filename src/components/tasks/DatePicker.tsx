@@ -59,7 +59,7 @@ export default function DatePicker({ value, onChange, onClose, ar, anchorClass =
   ];
 
   return (
-    <div ref={ref} className={`dp ${anchorClass}`} role="dialog" aria-label={ar ? 'اختر تاريخ' : 'Pick a date'} dir={ar ? 'rtl' : 'ltr'}>
+    <div ref={ref} className={`dp ${anchorClass}`} role="dialog" aria-label={ar ? 'اختر تاريخ' : 'Pick a date'}>
       <div className="dp-quick">
         {quick.map(([label, k]) => (
           <button key={label} type="button" className={selected === k ? 'is-on' : ''} onClick={() => pick(k)}>{label}</button>

@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { BookOpen, CheckSquare, MoreHorizontal, Plus } from 'lucide-react';
 import type { Category, ListType, Todo } from '@/types/todo';
+import { useTr } from '@/lib/i18n/useLanguage';
 
 export interface ListActions {
   onOpen: (c: Category) => void;
@@ -13,6 +14,7 @@ export interface ListActions {
 }
 
 const ListCard = memo(function ListCard({ cat, open, done, actions }: { cat: Category; open: number; done: number; actions: ListActions }) {
+  const tr = useTr();
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(cat.name);
@@ -46,13 +48,13 @@ const ListCard = memo(function ListCard({ cat, open, done, actions }: { cat: Cat
           <input autoFocus value={name} onChange={e => setName(e.target.value)} onBlur={save} aria-label="List name" dir="auto" />
         </form>
       ) : <h3 className="ls-name" dir="auto">{cat.name}</h3>}
-      <p className="ls-sub">{study ? 'Study workspace' : total ? `${open} open · ${done} done` : 'Empty'}</p>
+      <p className="ls-sub">{study ? tr('Study workspace', 'مساحة دراسة') : total ? tr(`${open} open · ${done} done`, `${open} مفتوحة · ${done} منجزة`) : tr('Empty', 'فاضية')}</p>
       {!study && total > 0 && <div className="ls-bar"><span style={{ width: `${(done / total) * 100}%` }} /></div>}
       {menu && (
         <div className="ls-menu" role="menu">
-          <button role="menuitem" onClick={() => { setMenu(false); setEditing(true); }}>Rename</button>
-          <button role="menuitem" onClick={() => { setMenu(false); actions.onSetType(cat.id, study ? 'todo' : 'study'); }}>{study ? 'Make it a task list' : 'Make it a study list'}</button>
-          {cat.id !== 'default' && <button role="menuitem" className="is-danger" onClick={() => { setMenu(false); actions.onDelete(cat.id); }}>Delete list</button>}
+          <button role="menuitem" onClick={() => { setMenu(false); setEditing(true); }}>{tr('Rename', 'إعادة تسمية')}</button>
+          <button role="menuitem" onClick={() => { setMenu(false); actions.onSetType(cat.id, study ? 'todo' : 'study'); }}>{study ? tr('Make it a task list', 'حوّلها لقائمة مهام') : tr('Make it a study list', 'حوّلها لقائمة دراسة')}</button>
+          {cat.id !== 'default' && <button role="menuitem" className="is-danger" onClick={() => { setMenu(false); actions.onDelete(cat.id); }}>{tr('Delete list', 'احذف القائمة')}</button>}
         </div>
       )}
     </li>
@@ -60,6 +62,7 @@ const ListCard = memo(function ListCard({ cat, open, done, actions }: { cat: Cat
 });
 
 export default function ListsOverview({ categories, todos, actions }: { categories: Category[]; todos: Todo[]; actions: ListActions }) {
+  const tr = useTr();
   const [name, setName] = useState('');
   const [type, setType] = useState<ListType>('todo');
   const counts = (id: string) => {
@@ -74,13 +77,13 @@ export default function ListsOverview({ categories, todos, actions }: { categori
       </ul>
       <form className="ls-new" onSubmit={e => { e.preventDefault(); const n = name.trim(); if (!n) return; actions.onCreate(n, type); setName(''); }}>
         <Plus size={18} aria-hidden="true" />
-        <input className="tk-in" value={name} onChange={e => setName(e.target.value)} placeholder="New list name" aria-label="New list name" dir="auto" />
+        <input className="tk-in" value={name} onChange={e => setName(e.target.value)} placeholder={tr('New list name', 'اسم قائمة جديدة')} aria-label="New list name" dir="auto" />
         <div className="tk-seg" role="radiogroup" aria-label="List type">
           {(['todo', 'study'] as const).map(v => (
-            <button type="button" key={v} role="radio" aria-checked={type === v} className={type === v ? 'is-on is-plain' : ''} onClick={() => setType(v)}>{v === 'todo' ? 'Tasks' : 'Study'}</button>
+            <button type="button" key={v} role="radio" aria-checked={type === v} className={type === v ? 'is-on is-plain' : ''} onClick={() => setType(v)}>{v === 'todo' ? tr('Tasks', 'مهام') : tr('Study', 'دراسة')}</button>
           ))}
         </div>
-        <button type="submit" className="vs-btn is-primary" disabled={!name.trim()}>Create</button>
+        <button type="submit" className="vs-btn is-primary" disabled={!name.trim()}>{tr('Create', 'إنشاء')}</button>
       </form>
     </div>
   );

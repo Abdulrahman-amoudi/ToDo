@@ -88,7 +88,7 @@ export default function VideoOverview({ note }: { note: ParsedObsidianNote }) {
   if (view === 'player' && video) return <VideoPlayer video={video} audioUrls={audioUrls} pdfUrl={pdfUrl} isAr={isAr} onBack={() => setView('setup')} />;
 
   return (
-    <form className="qz-setup" dir={isAr ? 'rtl' : 'ltr'} onSubmit={e => { e.preventDefault(); make(); }}>
+    <form className="qz-setup" onSubmit={e => { e.preventDefault(); make(); }}>
       <h2>{L('Video overview', 'فيديو شرح')}</h2>
       <p className="qz-setup-doc" dir="auto">{note.title.replace(/\.pdf$/i, '')}</p>
       <p className="qz-note">{L('A short narrated video with animated slides that explains the document. Uses your Gemini key.', 'فيديو قصير بصوت يشرح الملف مع شرائح متحركة. بيستخدم مفتاح Gemini تبعك.')}</p>

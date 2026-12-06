@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, ArrowLeft, CheckCircle2, XCircle, Sparkles, Brain, Lightbulb, ChevronRight, Award } from 'lucide-react';
+import { type Card, newCard } from '@/lib/study/srs';
 import type { ParsedObsidianNote } from '@/types/obsidian';
 import type { QuizResponse, QuizQuestion, EvaluationResponse } from '@/types/quiz';
 import { StudyMarkdownRenderer } from './StudyMarkdownRenderer';
@@ -34,6 +35,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   const [isGettingHint, setIsGettingHint] = useState(false);
   
   const [isFinished, setIsFinished] = useState(false);
+  const [mistakesSaved, setMistakesSaved] = useState(0);
+  useEffect(() => { if (!isFinished) setMistakesSaved(0); }, [isFinished]);
   const [isExhaustiveQuiz, setIsExhaustiveQuiz] = useState(false);
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [showPromptInput, setShowPromptInput] = useState<boolean>(false);
@@ -231,7 +234,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
     const chips = [5, 10, 15, 20, 30];
     const clampPage = (v: number) => Math.max(1, Math.min(pageCount || 1, Math.round(v) || 1));
     return (
-      <form className="qz-setup" dir={isAr ? 'rtl' : 'ltr'} onSubmit={e => { e.preventDefault(); generateQuiz(false); }}>
+      <form className="qz-setup" onSubmit={e => { e.preventDefault(); generateQuiz(false); }}>
         <h2>{isAr ? 'جهّز الاختبار' : 'Set up your quiz'}</h2>
         <p className="qz-setup-doc" dir="auto">{note.title.replace(/\.pdf$/i, '')}</p>
 
@@ -316,6 +319,16 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
 
   if (isFinished) {
     const pct = total ? Math.round((score / total) * 100) : 0;
+    const missed = (quizData?.questions || []).filter(q => answers[q.id] && !answers[q.id].isCorrect);
+    const saveMistakes = () => {
+      const k = `vt_deck_v1_${note.relativePath || note.id}`;
+      let deck: Card[] = []; try { deck = JSON.parse(localStorage.getItem(k) || '[]'); } catch { /* empty */ }
+      const have = new Set(deck.map(c => c.front));
+      const add = missed.filter(q => !have.has(q.question)).map(q => newCard(q.question,
+        [q.options && q.correctAnswerIndex != null ? q.options[q.correctAnswerIndex] : q.correctAnswerText, q.explanation].filter(Boolean).join('\n\n'), q.page));
+      try { localStorage.setItem(k, JSON.stringify([...deck, ...add])); } catch { /* full */ }
+      setMistakesSaved(add.length || -1);
+    };
     return (
       <div className="qz-state">
         <div className="qz-score" style={{ ['--p' as string]: `${pct * 3.6}deg` }}><b>{score}</b><span>/ {total}</span></div>
@@ -325,7 +338,10 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
           <button onClick={() => generateQuiz(false)} className="vs-btn is-primary">{isAr ? 'نفس الإعدادات، أسئلة جديدة' : 'Same settings, new questions'}</button>
           <button onClick={() => { setIsFinished(false); setStage('setup'); }} className="vs-btn">{isAr ? 'غيّر الإعدادات' : 'Change settings'}</button>
           {!bookOpen && onBookOpenChange && <button onClick={() => onBookOpenChange(true)} className="vs-btn">Check answers in the book</button>}
-          <button onClick={onClose} className="vs-btn">Back to note</button>
+          {missed.length > 0 && (mistakesSaved
+            ? <span className="qz-note">{mistakesSaved > 0 ? (isAr ? `انحفظت ${mistakesSaved} بطاقة بقسم البطاقات` : `${mistakesSaved} cards added to Flashcards`) : (isAr ? 'الغلطات موجودة أصلاً بالبطاقات' : 'Already in your flashcards')}</span>
+            : <button onClick={saveMistakes} className="vs-btn">{isAr ? `حوّل الغلطات (${missed.length}) لبطاقات` : `Turn ${missed.length} mistakes into flashcards`}</button>)}
+          <button onClick={onClose} className="vs-btn">{isAr ? 'رجوع للملف' : 'Back to note'}</button>
         </div>
       </div>
     );

@@ -7,8 +7,9 @@ import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import ArabicTextLayer from './ArabicTextLayer';
 import NotesPanel from './NotesPanel';
-import { usePdfReaderUX, findInPages } from './usePdfReaderUX';
-import { Search as SearchIcon, X as CloseIcon } from 'lucide-react';
+import { usePinchZoom, usePdfReaderUX, findInPages } from './usePdfReaderUX';
+import { Search as SearchIcon, X as CloseIcon, MessageCircleQuestion, FileDown } from 'lucide-react';
+import { useTr } from '@/lib/i18n/useLanguage';
 import { Move, Trash2, ChevronLeft, ChevronRight, PenTool, Save, Check, Highlighter, Type, MousePointer2, ZoomIn, ZoomOut, Eraser, Undo2, Sidebar, Hand, Eye, EyeOff, Square, Baseline, Maximize2, Sparkles, BookOpen, HelpCircle, PanelLeftOpen, PanelRightOpen, Minimize2, PanelRight, MonitorSmartphone } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { updateFrontmatterField } from '@/lib/obsidian/parser';
@@ -41,6 +42,8 @@ interface PdfNotebookViewerProps {
   triggerMascot?: (action: any, expression?: any, temp?: boolean) => void;
   mascotShape?: string;
   mascotColor?: string;
+  /** The full note, so the study panel can run the real tutor on this file. */
+  note?: any;
 }
 
 export default function PdfNotebookViewer({ 
@@ -56,7 +59,9 @@ export default function PdfNotebookViewer({
   triggerMascot,
   mascotShape,
   mascotColor,
+  note,
 }: PdfNotebookViewerProps) {
+  const tr = useTr();
   const [numPages, setNumPages] = useState<number>();
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [notes, setNotes] = useState<Record<number, { text: string, lang: 'en' | 'ar' }>>({});
@@ -76,6 +81,9 @@ export default function PdfNotebookViewer({
   const [showNotes, setShowNotes] = useState(() => typeof window === 'undefined' ? true : !(window.innerWidth < 1024 || (window.innerHeight >= window.innerWidth && window.innerWidth <= 1180)));
   const [activeNotesTab, setActiveNotesTab] = useState<'ai' | 'notes' | 'quiz'>('ai');
   const [isBookMinimized, setIsBookMinimized] = useState(false);
+  const [chatPending, setChatPending] = useState<{ id: number; text: string } | null>(null);
+  const [selAsk, setSelAsk] = useState<{ x: number; y: number; text: string } | null>(null);
+  const askTutor = (text: string) => { setSelAsk(null); setActiveNotesTab('ai'); setShowNotes(true); setChatPending({ id: Date.now(), text }); };
   const [pendingText, setPendingText] = useState<{x: number, y: number, text: string, color?: string, fontSize?: number, id?: number, page?: number} | null>(null);
   const [viewerEngine, setViewerEngine] = useState<'pdfjs' | 'native'>('pdfjs');
   const [highlightMode, setHighlightMode] = useState<'box' | 'text'>('box');
@@ -755,6 +763,26 @@ export default function PdfNotebookViewer({
     setFindIndexing(true);
     (async () => { for (const p of missing) await extractPageTextAsync(doc, p); setFindIndexing(false); })();
   }, [numPages, extractPageTextAsync]);
+  // Select text on the page → a small "Explain this" button next to it.
+  useEffect(() => {
+    if (pdfTool !== 'cursor' || !note) { setSelAsk(null); return; }
+    const el = canvasScrollRef.current;
+    if (!el) return;
+    const check = () => setTimeout(() => {
+      const sel = window.getSelection();
+      const text = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+      if (!sel || text.length < 2 || !sel.rangeCount || !el.contains(sel.anchorNode)) { setSelAsk(null); return; }
+      const r = sel.getRangeAt(0).getBoundingClientRect();
+      setSelAsk({ x: Math.min(window.innerWidth - 150, Math.max(8, r.left + r.width / 2 - 70)), y: Math.max(8, r.top - 44), text: text.slice(0, 1500) });
+    }, 10);
+    const hide = () => setSelAsk(null);
+    el.addEventListener('mouseup', check);
+    el.addEventListener('touchend', check);
+    el.addEventListener('scroll', hide, { passive: true });
+    return () => { el.removeEventListener('mouseup', check); el.removeEventListener('touchend', check); el.removeEventListener('scroll', hide); };
+  }, [pdfTool, note, pageNumber]);
+
+  usePinchZoom(canvasScrollRef, zoomLevel, setZoomLevel);
   usePdfReaderUX({ docKey: noteId || notePath, numPages, pageNumber, setPageNumber, zoomLevel, setZoomLevel, scrollEl: canvasScrollRef, onFind: openFind });
   const findResults = React.useMemo(() => (findOpen ? findInPages(pageTexts, findQuery) : []), [findOpen, pageTexts, findQuery]);
 
@@ -1121,7 +1149,7 @@ export default function PdfNotebookViewer({
                        ['text', <Type key="i" size={15} />, 'Add a text note'],
                        ['eraser', <Eraser key="i" size={15} />, 'Erase highlights and notes'],
                      ] as const).map(([id, icon, label]) => (
-                       <button key={id} type="button" onClick={() => setPdfTool(id)} className={pdfTool === id ? 'is-on' : ''} title={label} aria-label={label} aria-pressed={pdfTool === id}>{icon}</button>
+                       <button key={id} type="button" onClick={() => setPdfTool(id)} className={pdfTool === id ? 'is-on' : ''} title={label} aria-label={label} aria-pressed={pdfTool === id}>{icon}<span className="rd-lbl">{({ cursor: tr('Select', 'تحديد'), pan: tr('Move', 'تحريك'), highlight: tr('Highlight', 'تظليل'), text: tr('Note', 'ملاحظة'), eraser: tr('Erase', 'مسح') } as Record<string, string>)[id]}</span></button>
                      ))}
                    </div>
                    <button type="button" onClick={handleUndo} className="rd-icon" title="Undo" aria-label="Undo"><Undo2 size={15} /></button>
@@ -1145,6 +1173,15 @@ export default function PdfNotebookViewer({
                  </>
                )}
                <span className="rd-divider" />
+               {note && <>
+                 <button type="button" className="rd-btn rd-ask" onClick={() => askTutor(tr(`Explain page ${pageNumber} to me fully.`, `اشرحلي صفحة ${pageNumber} شرح كامل.`))} title={tr('Ask the tutor about this page', 'اسأل المدرّس عن هالصفحة')}>
+                   <MessageCircleQuestion size={15} /><span className="rd-lbl">{tr('Ask about page', 'اسأل عن الصفحة')}</span>
+                 </button>
+                 <button type="button" className="rd-icon rd-mkpdf" onClick={() => askTutor(tr(`Make me a study sheet PDF of this file (page ${pageNumber} onward if it is long).`, `اعملي ورقة دراسة PDF لهالملف (من صفحة ${pageNumber} إذا طويل).`))} title={tr('Make this lesson a PDF', 'حوّل الدرس لـ PDF')} aria-label={tr('Make this lesson a PDF', 'حوّل الدرس لـ PDF')}>
+                   <FileDown size={15} />
+                 </button>
+                 <span className="rd-divider" />
+               </>}
                <button type="button" onClick={() => setViewerEngine(v => v === 'pdfjs' ? 'native' : 'pdfjs')} className={`rd-icon ${viewerEngine === 'native' ? 'is-on' : ''}`}
                  title={viewerEngine === 'native' ? 'Back to the study viewer (highlights, notes, AI)' : "Use the browser's own PDF viewer"}>
                  <MonitorSmartphone size={15} />
@@ -1390,7 +1427,7 @@ export default function PdfNotebookViewer({
           <label className="rd-pagefield">
             <input type="number" min={1} max={numPages || 1} value={pageNumber} aria-label="Page number"
               onChange={(e) => { const val = parseInt(e.target.value); if (!isNaN(val)) setPageNumber(Math.min(Math.max(1, val), numPages || 1)); }} />
-            <span>of {numPages}</span>
+            <span>{tr('of', 'من')} {numPages}</span>
           </label>
           <button type="button" onClick={() => setPageNumber(p => Math.min(numPages || 1, p + 1))} disabled={pageNumber >= (numPages || 1)} className="rd-icon" aria-label="Next page" title="Next page"><ChevronRight size={16} /></button>
           <span className="rd-divider" />
@@ -1399,7 +1436,7 @@ export default function PdfNotebookViewer({
           <button type="button" onClick={() => setZoomLevel(z => Math.min(3.0, Number((z + 0.1).toFixed(2))))} className="rd-icon" title="Zoom in" aria-label="Zoom in"><ZoomIn size={15} /></button>
           <span className="rd-divider" />
           <button type="button" onClick={() => (findOpen ? setFindOpen(false) : openFind())} className={`rd-icon ${findOpen ? 'is-on' : ''}`} title="Find in document (Ctrl F)" aria-label="Find in document" aria-expanded={findOpen}><SearchIcon size={15} /></button>
-          {isMobileOrTabletVertical && (<><span className="rd-divider" /><button type="button" onClick={() => setShowNotes(true)} className="rd-btn" title="Ask AI, notes and quiz"><Sparkles size={14} /> Study</button></>)}
+          {isMobileOrTabletVertical && note && (<><span className="rd-divider" /><button type="button" onClick={() => askTutor(tr(`Explain page ${pageNumber} to me fully.`, `اشرحلي صفحة ${pageNumber} شرح كامل.`))} className="rd-btn" title={tr('Ask the tutor about this page', 'اسأل المدرّس عن هالصفحة')}><MessageCircleQuestion size={14} /> {tr('Ask', 'اسأل')}</button></>)}
         </div>
       )}
 
@@ -1448,6 +1485,13 @@ export default function PdfNotebookViewer({
       </div>
     )}
 
+    {selAsk && (
+      <button type="button" className="rd-selask" style={{ left: selAsk.x, top: selAsk.y }}
+        onMouseDown={e => e.preventDefault()}
+        onClick={() => askTutor(tr(`Explain this from page ${pageNumber}:\n"${selAsk.text}"`, `اشرحلي هاد من صفحة ${pageNumber}:\n«${selAsk.text}»`))}>
+        <Sparkles size={13} /> {tr('Explain this', 'اشرحلي هاد')}
+      </button>
+    )}
     {showNotes && (
       <>
         {/* Draggable Resizer - only on desktop horizontal layout when book is not minimized */}
@@ -1496,6 +1540,9 @@ export default function PdfNotebookViewer({
           triggerMascot={triggerMascot}
           mascotShape={mascotShape}
           mascotColor={mascotColor}
+          chatNote={note}
+          chatPending={chatPending}
+          onOpenSource={(_p, pg) => { if (pg) setPageNumber(Math.max(1, Math.min(numPages || 1, pg))); }}
         />
       </>
     )}
