@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Loader2, RotateCcw, FileText, Globe, UserRound, Square, Cpu, ChevronDown, Check, Download, Eye } from 'lucide-react';
+import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Check, Download, Eye, Copy, RefreshCw, Paperclip, X, MessageSquarePlus, History, SlidersHorizontal, Trash2, Files } from 'lucide-react';
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
@@ -8,7 +8,9 @@ import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsShee
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
-type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[] };
+type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[]; files?: string[] };
+type Attach = { mime: string; data: string; name: string };
+type ChatMeta = { id: string; title: string; at: number };
 type Status = { s: 'reading' | 'thinking' | 'searching' | 'writing' | 'waiting'; q?: string; title?: string } | null;
 
 type Props = {
@@ -48,7 +50,23 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const isAr = locale === 'ar';
   const L = (en: string, ar: string) => (isAr ? ar : en);
   const version = notes.map(n => `${n.relativePath}@${(n as ObsidianNoteSummary).lastModifiedMs || 0}`).join('|');
-  const msgKey = `vt_chat_v2_${scopeKey}`;
+  const idxKey = `vt_chatidx_${scopeKey}`;
+  const [chatId, setChatId] = useState('main');
+  const [chats, setChats] = useState<ChatMeta[]>([]);
+  useEffect(() => { const list = store.get<ChatMeta[]>(idxKey, []); setChats(list); setChatId(list[0]?.id || 'main'); }, [idxKey]);
+  const msgKey = chatId === 'main' ? `vt_chat_v2_${scopeKey}` : `vt_chat_v2_${scopeKey}#${chatId}`;
+  const [menu, setMenu] = useState<'' | 'files' | 'chats' | 'settings'>('');
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(''); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(''); };
+    document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
+  }, [menu]);
+  const [attach, setAttach] = useState<Attach[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(-1);
 
   const [refs, setRefs] = useState<TutorRef[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -58,15 +76,6 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [status, setStatus] = useState<Status>(null);
   const [web, setWeb] = useState(true);
   const [model, setModel] = useState('');
-  const [modelOpen, setModelOpen] = useState(false);
-  const modelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!modelOpen) return;
-    const close = (e: Event) => { if (!modelRef.current?.contains(e.target as Node)) setModelOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setModelOpen(false); };
-    document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
-  }, [modelOpen]);
   useEffect(() => { setModel(store.get<string>(MODEL_KEY, '')); }, []);
   const [profile, setProfile] = useState('');
   const [showProfile, setShowProfile] = useState(false);
@@ -104,11 +113,47 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 
   const key = (apiKey || '').trim() || aiSettings().apiKey;
 
-  const ask = async (q: string) => {
+  /** Saves a chat and keeps the chats list (title = first question, newest first) in step. */
+  const persist = (list: Msg[]) => {
+    store.set(msgKey, list.slice(-40));
+    const first = list.find(m => m.role === 'user')?.text || '';
+    if (!first) return;
+    setChats(cs => { const next = [{ id: chatId, title: first.slice(0, 60), at: Date.now() }, ...cs.filter(c => c.id !== chatId)].slice(0, 30); store.set(idxKey, next); return next; });
+  };
+  const newChat = () => { if (busy) return; setChatId(Date.now().toString(36)); setMessages([]); setMenu(''); setAttach([]); };
+  const openChat = (id: string) => { if (busy) return; setChatId(id); setMenu(''); };
+  const deleteChat = (id: string) => {
+    const k = id === 'main' ? `vt_chat_v2_${scopeKey}` : `vt_chat_v2_${scopeKey}#${id}`;
+    try { localStorage.removeItem(k); } catch { /* ignore */ }
+    setChats(cs => { const next = cs.filter(c => c.id !== id); store.set(idxKey, next); return next; });
+    if (id === chatId) { setChatId(Date.now().toString(36)); setMessages([]); }
+  };
+  const addFiles = async (list: FileList | null) => {
+    if (!list) return;
+    const read = (f: File) => new Promise<Attach | null>(res => {
+      if (!/^(image\/|application\/pdf)/.test(f.type) || f.size > 3.5e6) { res(null); return; }
+      const r = new FileReader(); r.onload = () => res({ mime: f.type, name: f.name, data: String(r.result).split(',')[1] || '' }); r.onerror = () => res(null); r.readAsDataURL(f);
+    });
+    const got = (await Promise.all(Array.from(list).slice(0, 4).map(read))).filter(Boolean) as Attach[];
+    if (got.length < list.length) alert(L('Only images and PDFs up to 3.5 MB can be attached.', 'بتقدر ترفق صور أو PDF لحد 3.5 ميغا بس.'));
+    setAttach(a => [...a, ...got].slice(0, 4));
+    if (fileRef.current) fileRef.current.value = '';
+  };
+  const copyText = async (i: number, t: string) => { try { await navigator.clipboard.writeText(t); setCopied(i); setTimeout(() => setCopied(-1), 1500); } catch { /* blocked */ } };
+  const retry = (i: number) => {
+    const q = messages[i - 1];
+    if (!q || q.role !== 'user' || busy) return;
+    ask(q.text, messages.slice(0, i - 1));
+  };
+
+  const ask = async (q: string, before?: Msg[]) => {
     const question = q.trim();
     if (!question || busy || !refs) return;
-    const history = messages.filter(m => !m.error && m.text).map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text }));
-    const base: Msg[] = [...messages, { role: 'user', text: question }];
+    const prior = before ?? messages;
+    const files = before ? [] : attach;
+    const history = prior.filter(m => !m.error && m.text).map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text }));
+    const base: Msg[] = [...prior, { role: 'user', text: question, files: files.length ? files.map(f => f.name) : undefined }];
+    setAttach([]);
     let answer: Msg = { role: 'ai', text: '' };
     const show = () => setMessages([...base, { ...answer }]);
     setMessages(base); setInput(''); setBusy(true); setStatus({ s: 'thinking' });
@@ -125,7 +170,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     try {
       const res = await fetch('/api/study/tutor', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ apiKey: key, model: model || undefined, language: locale, profile, web, sources, history, question }),
+        body: JSON.stringify({ apiKey: key, model: model || undefined, language: locale, profile, web, sources, history, question, attachments: files.length ? files : undefined }),
       });
       if (!res.body) throw new Error(`Request failed (${res.status})`);
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
@@ -151,7 +196,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     } finally {
       if (!answer.text && !answer.error) answer = { role: 'ai', text: L('No answer came back. Try again.', 'ما رجع جواب. جرب كمان مرة.'), error: true };
       const final = [...base, answer];
-      setMessages(final); store.set(msgKey, final.slice(-40));
+      setMessages(final); persist(final);
       setBusy(false); setStatus(null); abortRef.current = null;
       boxRef.current?.focus();
     }
@@ -183,34 +228,70 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 
   return (
     <div className="ch">
-      <header className={`ch-head ${compact ? 'is-compact' : ''}`}>
-        <div>
+      <header className={`ch-head ${compact ? 'is-compact' : ''}`} ref={menuRef as any}>
+        <div className="ch-title">
           <h2 dir="auto">{scopeLabel}</h2>
-          <p className="qz-note">{refs ? L(`${active.length} of ${refs.length} ${refs.length === 1 ? 'file' : 'files'} on · your tutor`, `${active.length} من ${refs.length} ${refs.length === 1 ? 'ملف' : 'ملفات'} شغّالة · مدرّسك الخاص`) : L('Getting your files…', 'عم يجهّز ملفاتك…')}</p>
+          <p className="qz-note">{refs ? (refs.length ? L(`${active.length} of ${refs.length} ${refs.length === 1 ? 'file' : 'files'} on`, `${active.length} من ${refs.length} ${refs.length === 1 ? 'ملف' : 'ملفات'} شغّالة`) : L('No files', 'بدون ملفات')) : L('Getting your files…', 'عم يجهّز ملفاتك…')}</p>
         </div>
         <div className="ch-tools">
-          <button className={`ch-tool ${web ? 'is-on' : ''}`} onClick={() => { setWeb(!web); store.set(WEB_KEY, !web); }} title={L('Web search', 'البحث بالإنترنت')} aria-pressed={web}>
-            <Globe size={14} /> <span className="ch-tool-l">{L('Web', 'إنترنت')}</span>
-          </button>
-          <div className="ch-model" ref={modelRef}>
-            <button type="button" className={`ch-tool ${modelOpen ? 'is-on' : ''}`} onClick={() => setModelOpen(v => !v)} aria-haspopup="listbox" aria-expanded={modelOpen} title={L('Model', 'الموديل')}>
-              <Cpu size={14} /> {L((MODELS.find(m => m.id === model) || MODELS[0]).en, (MODELS.find(m => m.id === model) || MODELS[0]).ar)} <ChevronDown size={13} />
+          {!!refs?.length && (
+            <div className="ch-pop">
+              <button type="button" className={`ch-tool ${menu === 'files' ? 'is-on' : ''}`} onClick={() => setMenu(m => m === 'files' ? '' : 'files')} aria-expanded={menu === 'files'} title={L('Files the tutor reads', 'الملفات اللي بيقرأها المدرّس')}>
+                <Files size={14} /> <span className="ch-tool-l">{L('Files', 'الملفات')}</span> <b className="ch-count">{active.length}</b>
+              </button>
+              {menu === 'files' && (
+                <div className="ch-menu" role="menu">
+                  <p className="ch-menu-h">{L('The tutor only reads the files that are ticked.', 'المدرّس بيقرأ بس الملفات المعلّمة.')}</p>
+                  {refs.map(r => { const on = !off.includes(r.path); return (
+                    <button key={r.path} type="button" role="menuitemcheckbox" aria-checked={on} disabled={busy} onClick={() => toggleFile(r.path)}>
+                      <span className={`ch-box ${on ? 'is-on' : ''}`}>{on && <Check size={12} />}</span><span dir="auto" className="ch-menu-t">{r.title}</span>
+                    </button>); })}
+                  {refs.length > 1 && <div className="ch-menu-row">
+                    <button type="button" onClick={() => { setOff([]); store.set(offKey, []); }}>{L('All', 'الكل')}</button>
+                    <button type="button" onClick={() => { const n = refs.map(r => r.path); setOff(n); store.set(offKey, n); }}>{L('None', 'ولا واحد')}</button>
+                  </div>}
+                </div>
+              )}
+            </div>
+          )}
+          <div className="ch-pop">
+            <button type="button" className={`ch-tool ${menu === 'chats' ? 'is-on' : ''}`} onClick={() => setMenu(m => m === 'chats' ? '' : 'chats')} aria-expanded={menu === 'chats'} title={L('Past chats', 'المحادثات السابقة')}>
+              <History size={14} /> <span className="ch-tool-l">{L('Chats', 'المحادثات')}</span>
             </button>
-            {modelOpen && (
-              <div className="ch-model-menu" role="listbox">
-                {MODELS.map(m => (
-                  <button key={m.id} type="button" role="option" aria-selected={m.id === model} className={m.id === model ? 'is-on' : ''}
-                    onClick={() => { setModel(m.id); store.set(MODEL_KEY, m.id); setModelOpen(false); }}>
-                    <span>{L(m.en, m.ar)}</span>{m.id === model && <Check size={13} />}
-                  </button>
+            {menu === 'chats' && (
+              <div className="ch-menu" role="menu">
+                <button type="button" className="ch-menu-new" onClick={newChat}><MessageSquarePlus size={14} /> {L('New chat', 'محادثة جديدة')}</button>
+                {chats.length === 0 && <p className="ch-menu-h">{L('Your chats will show up here.', 'محادثاتك رح تبين هون.')}</p>}
+                {chats.map(c => (
+                  <div key={c.id} className={`ch-menu-chat ${c.id === chatId ? 'is-on' : ''}`}>
+                    <button type="button" onClick={() => openChat(c.id)}><span dir="auto" className="ch-menu-t">{c.title}</span><small>{new Date(c.at).toLocaleDateString(isAr ? 'ar' : undefined, { day: 'numeric', month: 'short' })}</small></button>
+                    <button type="button" className="ch-menu-del" onClick={() => deleteChat(c.id)} aria-label={L('Delete chat', 'احذف المحادثة')}><Trash2 size={13} /></button>
+                  </div>
                 ))}
               </div>
             )}
           </div>
-          <button className={`ch-tool ${showProfile ? 'is-on' : ''}`} onClick={() => setShowProfile(!showProfile)} title={L('About me', 'عنّي')}>
-            <UserRound size={14} /> <span className="ch-tool-l">{L('About me', 'عنّي')}</span>
-          </button>
-          {messages.length > 0 && <button className="ch-tool" onClick={() => { setMessages([]); store.set(msgKey, []); }}><RotateCcw size={13} /> <span className="ch-tool-l">{L('New', 'جديدة')}</span></button>}
+          <div className="ch-pop">
+            <button type="button" className={`ch-tool ${menu === 'settings' ? 'is-on' : ''}`} onClick={() => setMenu(m => m === 'settings' ? '' : 'settings')} aria-expanded={menu === 'settings'} title={L('Tutor settings', 'إعدادات المدرّس')} aria-label={L('Tutor settings', 'إعدادات المدرّس')}>
+              <SlidersHorizontal size={14} />
+            </button>
+            {menu === 'settings' && (
+              <div className="ch-menu" role="menu">
+                <button type="button" role="menuitemcheckbox" aria-checked={web} onClick={() => { setWeb(!web); store.set(WEB_KEY, !web); }}>
+                  <span className={`ch-box ${web ? 'is-on' : ''}`}>{web && <Check size={12} />}</span><Globe size={14} /> {L('Search the web when needed', 'يبحث بالإنترنت لما يلزم')}
+                </button>
+                <p className="ch-menu-h">{L('Model', 'الموديل')}</p>
+                {MODELS.map(m => (
+                  <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === model} onClick={() => { setModel(m.id); store.set(MODEL_KEY, m.id); }}>
+                    <span className={`ch-radio ${m.id === model ? 'is-on' : ''}`} /> {L(m.en, m.ar)}
+                  </button>
+                ))}
+                <div className="ch-menu-sep" />
+                <button type="button" onClick={() => { setShowProfile(v => !v); setMenu(''); }}><UserRound size={14} /> {L('About me (what the tutor knows)', 'عنّي (شو بيعرف المدرّس)')}</button>
+              </div>
+            )}
+          </div>
+          <button type="button" className="ch-tool" onClick={newChat} disabled={busy || !messages.length} title={L('New chat', 'محادثة جديدة')} aria-label={L('New chat', 'محادثة جديدة')}><MessageSquarePlus size={14} /></button>
         </div>
       </header>
 
@@ -224,34 +305,17 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 
       <div className="ch-scroll">
         {loadError && <p className="fc-error" role="alert">{loadError}</p>}
-        {refs && refs.length > 0 && (
-          <div className="ch-sources">
-            {refs.map(s => {
-              const on = !off.includes(s.path);
-              const n = active.findIndex(a => a.path === s.path) + 1;
-              return (
-                <button key={s.path} type="button" className={`ch-src ${on ? '' : 'is-off'}`} dir="auto" aria-pressed={on} disabled={busy}
-                  onClick={() => toggleFile(s.path)} title={on ? L('On: click to leave this file out', 'شغّال: اضغط لتطفيه') : L('Off: click to use this file', 'مطفي: اضغط لتشغّله')}>
-                  <b>{on ? n : '–'}</b><FileText size={12} />{s.title}
-                </button>
-              );
-            })}
-            {refs.length > 1 && <span className="ch-src-hint">{L('Tap a file to turn it on or off', 'اضغط على الملف لتشغّله أو تطفيه')}</span>}
-          </div>
-        )}
-
         {messages.length === 0 && refs && (
           <div className="ch-overview">
             <p dir="auto">{refs.length
               ? L('I read your files as real pages, explain beyond them, and search the web when it helps. Ask anything, or start here:', 'بقرأ ملفاتك صفحة صفحة، وبشرحلك أكثر منها، وببحث بالإنترنت لما بيلزم. اسأل أي إشي، أو ابدأ من هون:')
               : L('No files here yet. I can still help.', 'ما في ملفات هون لسا، بس بقدر أساعدك.')}</p>
-            <div className="ch-suggest">{starters.map(q => <button key={q} dir="auto" onClick={() => ask(q)}>{q}</button>)}</div>
           </div>
         )}
 
         {messages.map((m, i) => (
           <div key={i} className={`ch-msg is-${m.role} ${m.error ? 'is-error' : ''}`}>
-            {m.role === 'user' ? <p dir="auto">{m.text}</p> : (
+            {m.role === 'user' ? <>{m.files?.length ? <div className="ch-att-sent">{m.files.map(f => <span key={f}><Paperclip size={11} /> {f}</span>)}</div> : null}<p dir="auto">{m.text}</p></> : (
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
                 {m.text && (isSheet(m.text)
@@ -262,10 +326,14 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                     {m.web.map(w => <a key={w.n} href={w.url} target="_blank" rel="noreferrer"><b>w{w.n}</b>{w.title}</a>)}
                   </div>
                 )}
-                {!m.error && !isSheet(m.text) && m.text.length > 300 && !(busy && i === messages.length - 1) && (
+                {!(busy && i === messages.length - 1) && (
                   <div className="ch-actions">
-                    <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Download size={13} /> {L('Save as PDF', 'حفظ PDF')}</button>
-                    <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
+                    {!m.error && <button type="button" onClick={() => copyText(i, m.text)}>{copied === i ? <Check size={13} /> : <Copy size={13} />} {copied === i ? L('Copied', 'انسخ') : L('Copy', 'نسخ')}</button>}
+                    {messages[i - 1]?.role === 'user' && <button type="button" onClick={() => retry(i)} disabled={busy}><RefreshCw size={13} /> {L('Retry', 'أعد')}</button>}
+                    {!m.error && !isSheet(m.text) && m.text.length > 300 && <>
+                      <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Download size={13} /> PDF</button>
+                      <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
+                    </>}
                   </div>
                 )}
               </>
@@ -281,11 +349,20 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
         <div ref={endRef} />
       </div>
 
+      {messages.length === 0 && refs && !busy && (
+        <div className="ch-starters">{starters.map(q => <button key={q} type="button" dir="auto" onClick={() => ask(q)}>{q}</button>)}</div>
+      )}
+      {attach.length > 0 && (
+        <div className="ch-att">{attach.map((a, ai) => <span key={ai}><Paperclip size={11} /> <span dir="auto">{a.name}</span><button type="button" onClick={() => setAttach(x => x.filter((_, j) => j !== ai))} aria-label={L('Remove', 'شيل')}><X size={12} /></button></span>)}</div>
+      )}
       <form className="ch-input" onSubmit={e => { e.preventDefault(); ask(input); }}>
+        <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={e => addFiles(e.target.files)} />
+        <button type="button" className="ch-attach" onClick={() => fileRef.current?.click()} disabled={busy} aria-label={L('Attach a photo or PDF', 'أرفق صورة أو PDF')} title={L('Attach a photo or PDF', 'أرفق صورة أو PDF')}><Paperclip size={17} /></button>
         <textarea ref={boxRef} dir="auto" rows={1} value={input} disabled={!refs}
           placeholder={L('Ask, or say “quiz me”…', 'اسأل، أو قول «اختبرني»…')}
           onChange={e => { setInput(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(160, e.target.scrollHeight)}px`; }}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(input); } }} />
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer: coarse)').matches) { e.preventDefault(); ask(input); } }}
+          onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }} />
         {busy
           ? <button type="button" onClick={() => abortRef.current?.abort()} aria-label={L('Stop', 'وقّف')}><Square size={14} /></button>
           : <button type="submit" disabled={!input.trim() || !refs} aria-label={L('Send', 'إرسال')}><ArrowUp size={17} /></button>}

@@ -37,6 +37,13 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   const [isFinished, setIsFinished] = useState(false);
   const [mistakesSaved, setMistakesSaved] = useState(0);
   useEffect(() => { if (!isFinished) setMistakesSaved(0); }, [isFinished]);
+  // Remember the last result per file so the Study list can show it.
+  useEffect(() => {
+    if (!isFinished || !quizData?.questions.length) return;
+    const n = quizData.questions.length, ok = Object.values(answers).filter(a => a.isCorrect).length;
+    try { localStorage.setItem(`vt_quizlast_${note.relativePath || note.id}`, JSON.stringify({ score: ok, total: n, at: Date.now() })); } catch { /* full */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFinished]);
   const [isExhaustiveQuiz, setIsExhaustiveQuiz] = useState(false);
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [showPromptInput, setShowPromptInput] = useState<boolean>(false);
@@ -253,7 +260,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
           <div className="qz-chips">
             {chips.map(n => <button type="button" key={n} aria-pressed={qCount === n} className={qCount === n ? 'is-on' : ''} onClick={() => setQCount(n)}>{n}</button>)}
             <label className="qz-num"><span className="sr-only">{isAr ? 'عدد آخر' : 'Other number'}</span>
-              <input type="number" min={1} max={50} value={qCount} onChange={e => setQCount(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} /></label>
+              <input type="number" min={1} max={50} placeholder={isAr ? 'غير' : 'Other'} value={chips.includes(qCount) ? '' : qCount} onChange={e => { const v = Number(e.target.value); if (v) setQCount(Math.max(1, Math.min(50, v))); }} /></label>
           </div>
         </fieldset>
 

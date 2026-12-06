@@ -301,6 +301,8 @@ async function streamTurn(o: {
 export async function runTutor(o: {
   apiKey: string; model?: string; language?: string; profile?: string; web: boolean;
   sources: TutorSource[]; history: { role: 'user' | 'model'; text: string }[]; question: string;
+  /** Files the student attached to this message (a photo of a page, a PDF), sent inline. */
+  attachments?: { mime: string; data: string; name: string }[];
   emit: (e: TutorEvent) => void;
 }) {
   const ar = o.language === 'ar' || /[؀-ۿ]/.test(o.question);
@@ -317,7 +319,8 @@ export async function runTutor(o: {
     if (!m.text?.trim()) continue;
     chat.push({ role: m.role, parts: [{ text: m.text }] });
   }
-  chat.push({ role: 'user', parts: [{ text: o.question }] });
+  const att = (o.attachments || []).map(a => ({ inlineData: { mimeType: a.mime, data: a.data } }));
+  chat.push({ role: 'user', parts: [...(att.length ? [{ text: `The student attached: ${(o.attachments || []).map(a => a.name).join(', ')}. Read it first.` }] : []), ...att, { text: o.question }] as any });
 
   /** Attaches the chosen sources (1-based); uploads a PDF only when it is not already on Gemini. */
   const openFiles = async (nums: number[]): Promise<Content[]> => {

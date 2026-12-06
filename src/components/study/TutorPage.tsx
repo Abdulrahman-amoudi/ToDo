@@ -1,6 +1,6 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
-import { FileText } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FileText, ChevronDown } from 'lucide-react';
 import type { ObsidianNoteSummary } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import StudyChat from './StudyChat';
@@ -36,32 +36,47 @@ export default function TutorPage({ notes, apiKey, onOpenSource, onOpenSettings 
   const chosen = inFolder;
   const toggle = (p: string) => setOff(o => o.includes(p) ? o.filter(x => x !== p) : [...o, p]);
 
+  const [pick, setPick] = useState(false);
+  const pickRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pick) return;
+    const close = (e: Event) => { if (!pickRef.current?.contains(e.target as Node)) setPick(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [pick]);
+  const short = (f: string) => f === 'none' ? L('No files', 'بدون ملفات') : f.split('/').pop() || f;
+  const count = (f: string) => notes.filter(n => (n.folder || 'Root') === f).length;
+
   return (
     <div className="vs-page tp">
-      <header className="vs-head">
-        <div>
-          <h1 className="vs-h1">{L('Tutor', 'المدرّس')}</h1>
-          <p className="vs-lede">{L('Pick a subject. It reads those files as real pages, explains beyond them, quizzes you and searches the web when it needs to.', 'اختار المادة. بيقرأ ملفاتها صفحة صفحة، وبشرحلك أكثر منها، وبيختبرك، وبيبحث بالإنترنت لما بيلزم.')}</p>
+      <header className="tp-head">
+        <h1 className="vs-h1">{L('Tutor', 'المدرّس')}</h1>
+        <div className="tp-pick" ref={pickRef}>
+          <button type="button" className="tp-pick-btn" onClick={() => setPick(v => !v)} aria-haspopup="listbox" aria-expanded={pick}>
+            <FileText size={14} /><span dir="auto">{folder ? short(folder) : '…'}</span>{folder && folder !== 'none' && <small>{count(folder)}</small>}<ChevronDown size={14} />
+          </button>
+          {pick && (
+            <div className="ch-menu tp-pick-menu" role="listbox" aria-label={L('Subject', 'المادة')}>
+              <p className="ch-menu-h">{L('Pick a subject. The tutor reads its files.', 'اختار المادة. المدرّس بيقرأ ملفاتها.')}</p>
+              {folders.map(f => (
+                <button key={f} type="button" role="option" aria-selected={folder === f} onClick={() => { setFolder(f); setPick(false); }}>
+                  <span className={`ch-radio ${folder === f ? 'is-on' : ''}`} /><span dir="auto" className="ch-menu-t">{short(f)}{f.includes('/') && <small className="tp-path"> · {f}</small>}</span><small>{count(f)}</small>
+                </button>
+              ))}
+              <button type="button" role="option" aria-selected={folder === 'none'} onClick={() => { setFolder('none'); setPick(false); }}>
+                <span className={`ch-radio ${folder === 'none' ? 'is-on' : ''}`} /><span className="ch-menu-t">{L('No files, just chat', 'بدون ملفات، دردشة بس')}</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
       {!apiKey && <div className="vs-panel"><div className="vs-empty">{L('Add your Gemini API key in ', 'ضيف مفتاح Gemini من ')}<button onClick={onOpenSettings}>{L('Settings', 'الإعدادات')}</button>{L(' first. It is free.', ' أول. ببلاش.')}</div></div>}
 
-      <div className="tp-scope">
-        <div className="tp-folders" role="tablist" aria-label={L('Subject', 'المادة')}>
-          {folders.map(f => (
-            <button key={f} role="tab" aria-selected={folder === f} className={folder === f ? 'is-on' : ''} onClick={() => setFolder(f)} dir="auto">
-              {f} <small>{notes.filter(n => (n.folder || 'Root') === f).length}</small>
-            </button>
-          ))}
-          <button role="tab" aria-selected={folder === 'none'} className={folder === 'none' ? 'is-on' : ''} onClick={() => setFolder('none')}>{L('No files', 'بدون ملفات')}</button>
-        </div>
-      </div>
-
       {folder && (
         <div className="tp-chat">
           <StudyChat key={folder}
-            scopeKey={`tutor:${folder}`} scopeLabel={folder === 'none' ? L('General', 'عام') : folder}
+            scopeKey={`tutor:${folder}`} scopeLabel={folder === 'none' ? L('General', 'عام') : short(folder)}
             notes={chosen} apiKey={apiKey} onOpenSource={onOpenSource} />
         </div>
       )}

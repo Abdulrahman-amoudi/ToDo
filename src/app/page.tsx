@@ -1,5 +1,6 @@
 'use client';
 
+import StudyHome from '@/components/study/StudyHome';
 import ExamCountdown from '@/components/home/ExamCountdown';
 import { useState, useEffect, useCallback, useRef, useMemo, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -580,6 +581,7 @@ export default function Home() {
   const libFileRef = useRef<HTMLInputElement>(null);
   const [libView, setLibViewState] = useState<LibView>({ mode: 'list', sort: 'updated' });
   const [libCoverTick, setLibCoverTick] = useState(0);
+  const [studyTool, setStudyTool] = useState<'quiz' | 'cards' | undefined>(undefined);
   const [quizBookOpen, setQuizBookOpen] = useState(false);
   const [libTab, setLibTab] = useState<'docs' | 'highlights'>('docs');
   const [hlBusy, setHlBusy] = useState(false);
@@ -2193,7 +2195,7 @@ export default function Home() {
             <NoteViewer note={selectedNote} isDark={isDark} isLoading={isFetchingNote} hideTopHeader={true} apiKey={geminiApiKey} triggerMascot={triggerMascot} onUpdateNote={handleUpdateNote} mascotShape={mascotShape} mascotColor={mascotColor} />
           </div>)}
           <div className={`${quizBookOpen ? 'lg:col-span-5' : 'lg:col-span-12 qz-closed-book'} h-full flex flex-col overflow-hidden min-h-0`}>
-            <StudyPanel note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onOpenSource={openSourcePage} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
+            <StudyPanel initialTool={studyTool} note={selectedNote} apiKey={geminiApiKey} isDark={isDark} bookOpen={quizBookOpen} onBookOpenChange={setQuizBookOpen} onOpenSource={openSourcePage} onClose={() => setShowQuizSession(false)} triggerMascot={triggerMascot} />
           </div>
         </div>
       </div>
@@ -2316,13 +2318,13 @@ export default function Home() {
     setReaderPage([n.id, n.relativePath], page);
     vsOpen(n, 'library');
   }
-  const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); handleSelectNote(n); };
+  const vsOpen = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => { setActiveTab(tab); setShowQuizSession(quiz); setStudyTool(undefined); handleSelectNote(n); };
   const vsCatName = (id?: string) => categories.find(c => c.id === id)?.name || '';
   const vsDocRow = (n: ObsidianNoteSummary, tab: 'library' | 'quizzes', quiz = false) => (
     <button key={n.id} className="vs-row" onClick={() => vsOpen(n, tab, quiz)}>
       <FileText size={24} strokeWidth={1.6} className={`vs-doc-line ${vsIsPdf(n) ? 'is-pdf' : ''}`} aria-label={vsIsPdf(n) ? 'PDF' : 'Note'} />
       <span className="vs-row-main"><span className="vs-row-title">{n.title}</span>
-        <span className="vs-row-sub">{[n.folder, n.wordCount ? `${n.wordCount.toLocaleString()} words` : '', n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ')}</span></span>
+        <span className="vs-row-sub">{[n.folder, n.wordCount ? tr(`${n.wordCount.toLocaleString()} words`, `${n.wordCount.toLocaleString()} كلمة`) : '', n.lastModifiedMs ? new Date(n.lastModifiedMs).toLocaleDateString(locale === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ')}</span></span>
       <span className="vs-row-act">{quiz ? (locale === 'ar' ? 'ادرس' : 'Study') : (locale === 'ar' ? 'فتح' : 'Open')}</span>
     </button>
   );
@@ -2922,7 +2924,7 @@ export default function Home() {
             <div className="vs-page space-y-6">
               <header className="vs-head"><div><h1 className="vs-h1">{locale === 'ar' ? 'دراسة' : 'Study'}</h1><p className="vs-lede">{locale === 'ar' ? 'اختار ملف، وبعدها: اختبار، أو بطاقات مراجعة بتتكرر بوقتها، أو فيديو قصير بصوت بشرحلك الملف.' : 'Pick a document, then take a quiz, review flashcards that come back at the right time, or watch a short narrated video that explains it.'}</p></div></header>
               {!geminiApiKey && <div className="vs-panel"><div className="vs-empty">{tr('Add your Gemini API key in ', 'ضيف مفتاح Gemini من ')}<button onClick={() => setActiveTab('settings')}>{tr('Settings', 'الإعدادات')}</button>{tr(' to use the study tools.', ' عشان تستخدم أدوات الدراسة.')}</div></div>}
-              <div className="vs-panel">{vaultNotes.length ? [...vaultNotes].sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0)).map(n => vsDocRow(n, 'quizzes', true)) : <div className="vs-empty">{tr('No documents yet. Add some in ', 'لسا ما في ملفات. ضيف من ')}<button onClick={() => setActiveTab('library')}>{tr('Library', 'المكتبة')}</button>.</div>}</div>
+              {vaultNotes.length ? <StudyHome notes={vaultNotes} isPdf={vsIsPdf} onOpen={(n, tool) => { vsOpen(n, 'quizzes', true); setStudyTool(tool); }} /> : <div className="vs-panel"><div className="vs-empty">{tr('No documents yet. Add some in ', 'لسا ما في ملفات. ضيف من ')}<button onClick={() => setActiveTab('library')}>{tr('Library', 'المكتبة')}</button>.</div></div>}
             </div>
           )
         ) : activeTab === 'lists' && isListView ? (
@@ -3137,7 +3139,7 @@ export default function Home() {
                           <div key={n.id} className="sh-doc">
                             <button className="vs-row" onClick={() => { setShowQuizSession(false); handleSelectNote(n); }}>
                               {vsIsPdf(n) ? <FileText size={16} className="vs-chev" /> : <BookOpen size={16} className="vs-chev" />}
-                              <span className="vs-row-main"><span className="vs-row-title">{n.title}</span><span className="vs-row-sub">{[n.folder, n.wordCount ? `${n.wordCount.toLocaleString()} words` : ''].filter(Boolean).join(' · ')}</span></span>
+                              <span className="vs-row-main"><span className="vs-row-title">{n.title}</span><span className="vs-row-sub">{[n.folder, n.wordCount ? tr(`${n.wordCount.toLocaleString()} words`, `${n.wordCount.toLocaleString()} كلمة`) : ''].filter(Boolean).join(' · ')}</span></span>
                             </button>
                             <button className="vs-btn sh-quiz" onClick={() => { handleSelectNote(n); setShowQuizSession(true); }} disabled={!geminiApiKey} title={geminiApiKey ? 'Quiz yourself on this' : 'Add a Gemini key in Settings first'}>Quiz</button>
                           </div>
