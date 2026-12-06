@@ -926,10 +926,5 @@ html[data-theme] .tk-check.tk-check-sm svg{width:12px;height:12px}
 .tk-swipe[data-dir="done"][data-armed]{background:#2f9e5b}
 .tk-swipe[data-dir="del"][data-armed]{background:#d6453d}
 
-/* Arabic: buttons and sidebar stay where they are in English; each line of text runs in its own
-   direction, so Arabic reads right to left (punctuation, numbers, mixed words land correctly). */
-html[lang="ar"]{text-align:left}
-html[lang="ar"] :is(p,h1,h2,h3,h4,h5,h6,li,span,b,strong,small,label,a,button,td,th,dd,dt,legend,option,input,textarea,.vs-row-title,.vs-row-sub){unicode-bidi:plaintext}
-html[lang="ar"] .react-pdf__Page :is(span,div),html[lang="ar"] .textLayer span{unicode-bidi:normal}
 .rd-pager.is-mobile :is(button[aria-label="Zoom out"],button[aria-label="Zoom in"]){display:none}
 .rd-pager.is-mobile{max-width:calc(100vw - 16px)}

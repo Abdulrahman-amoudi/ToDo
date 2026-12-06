@@ -42,8 +42,8 @@ export function useLanguage() {
   const applyDocumentDirection = (loc: Locale) => {
     if (typeof document !== 'undefined') {
       const isArabic = loc === 'ar';
-      // Layout never mirrors (user's choice); Arabic text itself still reads right to left (see .ar-text CSS).
-      document.documentElement.setAttribute('dir', 'ltr');
+      // Arabic mirrors the whole layout, like a native Arabic app.
+      document.documentElement.setAttribute('dir', isArabic ? 'rtl' : 'ltr');
       document.documentElement.setAttribute('lang', loc);
       if (isArabic) {
         document.body.classList.add('font-arabic');
