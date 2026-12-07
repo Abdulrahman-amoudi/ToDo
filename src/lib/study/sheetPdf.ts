@@ -169,7 +169,11 @@ export const TEMPLATES: Tpl[] = [
   { id: 'ink', en: 'Ink saver', ar: 'توفير حبر', c: ['#111111', '#ffffff', '#444444', '#ffffff', '#ffffff', '#bbbbbb', '#111111'], font: 'plex', head: 'line' },
 ];
 const tplOf = (id?: string) => TEMPLATES.find(t => t.id === id) || TEMPLATES[0];
-const tplFor = (text: string) => STYLE_TPL[sheetStyle(text)];
+const headParam = (text: string, k: string) => new RegExp(`@sheet[^\\n]*\\b${k}\\s*=\\s*([\\w-]+)`, 'i').exec(text)?.[1]?.toLowerCase();
+/** The colour the student picked (@sheet … color=ocean), else the template's own. */
+const tplFor = (text: string): TemplateId => { const c = headParam(text, 'colou?r'); return (TEMPLATES.some(t => t.id === c) ? c : STYLE_TPL[sheetStyle(text)]) as TemplateId; };
+/** hand = ink sketches and hand-drawn diagrams, vector = clean lines. */
+const drawOf = (text: string) => headParam(text, 'draw') === 'vector' ? 'vector' : headParam(text, 'draw') === 'hand' ? 'hand' : '';
 
 function tplCss(t: Tpl): string {
   const [a, a2, b, b2, paper, line, ink] = t.c;
@@ -187,7 +191,8 @@ function tplCss(t: Tpl): string {
 }
 
 export function sheetToHtml(text: string, tplId?: TemplateId): string {
-  const tpl = tplOf(tplId || STYLE_TPL[sheetStyle(text)]);
+  const tpl = tplOf(tplId || tplFor(text));
+  const draw = drawOf(text);
   const src = body(text);
   const ar = (src.match(/[؀-ۿ]/g) || []).length > src.length * 0.2;
   const lines = src.split('\n');
@@ -224,7 +229,7 @@ export function sheetToHtml(text: string, tplId?: TemplateId): string {
 <title>${esc(title || 'Study sheet')}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="${FONTS_URL}" rel="stylesheet">
-<style>${CSS}${tplCss(tpl)}</style></head><body class="st-${style} tpl-${tpl.id}${tpl.sketch ? ' sketch' : ''}">
+<style>${CSS}${tplCss(tpl)}</style></head><body class="st-${style} tpl-${tpl.id}${draw === 'hand' || (draw !== 'vector' && (tpl.sketch || style === 'sketch')) ? ' sketch' : ''}${draw ? ` draw-${draw}` : ''}">
 ${cover}
 ${style === 'cheat' ? `<div class="cols">${secs}</div>` : secs}
 <div class="foot">Shattib · شطّب</div>
@@ -260,11 +265,11 @@ async function drawSketches(html: string, onProgress?: (done: number, total: num
   const art = await Promise.all(found.map(async m => {
     const subject = unesc(m[1]);
     let labels: string[] = []; try { labels = JSON.parse(unesc(m[2])); } catch { /* none */ }
-    const id = `vt_sketch_${hash(subject + labels.join('|'))}`;
+    const id = `vt_sketch_${hash(subject + labels.join('|') + (/\bdraw-vector\b/.test(html) ? '|v' : ''))}`;
     let out = sketchCache.get(id) || (() => { try { return localStorage.getItem(id) || ''; } catch { return ''; } })();
     if (!out && sheetKey) {
       try {
-        const r = await fetch('/api/study/sketch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey: sheetKey, subject, labels, ar }) });
+        const r = await fetch('/api/study/sketch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey: sheetKey, subject, labels, ar, mode: /class="[^"]*\bdraw-vector\b/.test(html) ? 'svg' : undefined }) });
         const j = await r.json();
         if (j.kind === 'image') out = `<img src="${await shrink(j.mime, j.data)}" alt="">`;
         else if (j.kind === 'svg') out = j.svg;

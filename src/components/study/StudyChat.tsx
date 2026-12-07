@@ -374,7 +374,10 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
                 {m.text && (isSheet(m.text)
                   ? <><SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} videos={m.videos || []} onCite={openCite} isAr={isAr} />} /></>
-                  : <Answer text={m.text} multi={multi} refs={active} web={m.web || []} videos={m.videos || []} onCite={openCite} isAr={isAr} />)}
+                  : (() => { const sp = splitAsk(m.text); return <>
+                      {sp.body && <Answer text={sp.body} multi={multi} refs={active} web={m.web || []} videos={m.videos || []} onCite={openCite} isAr={isAr} />}
+                      {sp.qs.length > 0 && <AskCard qs={sp.qs} isAr={isAr} done={i < messages.length - 1 || busy} onSend={t => ask(t)} />}
+                    </>; })())}
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">
                     {m.web.map(w => <a key={w.n} href={w.url} target="_blank" rel="noreferrer"><b>w{w.n}</b>{w.title}</a>)}
@@ -438,6 +441,52 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 }
 
 /** Renders an answer: paragraphs, lists, bold, headings, tables, page citations and web citations. */
+type AskQ = { q: string; multi: boolean; options: string[] };
+/** Pulls a ::ask block (questions with options) out of an answer, while it streams too. */
+function splitAsk(text: string): { body: string; qs: AskQ[] } {
+  const i = text.search(/(^|\n)::\s*ask\s*(\n|$)/);
+  if (i < 0) return { body: text, qs: [] };
+  const body = text.slice(0, i).trim();
+  const block = text.slice(i).replace(/^\n?::\s*ask\s*\n?/, '').split(/\n::\s*(\n|$)/)[0];
+  const qs: AskQ[] = [];
+  for (const raw of block.split('\n')) {
+    const l = raw.trim();
+    if (/^\?\s*/.test(l) && l.length > 1) { const multi = /\((multi|متعدد)\)\s*$/i.test(l); qs.push({ q: l.replace(/^\?\s*/, '').replace(/\s*\((multi|متعدد)\)\s*$/i, ''), multi, options: [] }); }
+    else if (/^[-•*]\s+/.test(l) && qs.length) qs[qs.length - 1].options.push(l.replace(/^[-•*]\s+/, ''));
+  }
+  return { body, qs: qs.filter(q => q.options.length) };
+}
+
+function AskCard({ qs, isAr, done, onSend }: { qs: AskQ[]; isAr: boolean; done: boolean; onSend: (t: string) => void }) {
+  const L = (en: string, ar: string) => (isAr ? ar : en);
+  const [pick, setPick] = useState<Record<number, string[]>>({});
+  const [other, setOther] = useState<Record<number, string>>({});
+  const toggle = (qi: number, opt: string, multi: boolean) => setPick(p => {
+    const cur = p[qi] || [];
+    return { ...p, [qi]: multi ? (cur.includes(opt) ? cur.filter(x => x !== opt) : [...cur, opt]) : [opt] };
+  });
+  const answer = (qi: number) => [...(pick[qi] || []), ...(other[qi]?.trim() ? [other[qi].trim()] : [])];
+  const ready = qs.every((_, qi) => answer(qi).length > 0);
+  const send = () => onSend(qs.map((q, qi) => `${q.q}: ${answer(qi).join(isAr ? '، ' : ', ')}`).join('\n'));
+  return (
+    <div className={`ch-ask ${done ? 'is-done' : ''}`}>
+      {qs.map((q, qi) => (
+        <fieldset key={qi} disabled={done}>
+          <legend dir="auto">{q.q}{q.multi && <small>{L(' · pick any', ' · اختار أكثر من وحدة')}</small>}</legend>
+          <div className="ch-ask-opts">
+            {q.options.map(o => {
+              const on = (pick[qi] || []).includes(o);
+              return <button key={o} type="button" dir="auto" aria-pressed={on} className={on ? 'is-on' : ''} onClick={() => toggle(qi, o, q.multi)}>{o}</button>;
+            })}
+            <input dir="auto" value={other[qi] || ''} onChange={e => { const v = e.target.value; setOther(x => ({ ...x, [qi]: v })); if (!q.multi && v) setPick(p => ({ ...p, [qi]: [] })); }} placeholder={L('Something else…', 'غير هيك…')} />
+          </div>
+        </fieldset>
+      ))}
+      {!done && <button type="button" className="ch-ask-go" disabled={!ready} onClick={send}>{L('Go', 'يلا')}</button>}
+    </div>
+  );
+}
+
 function YtCard({ id, at, v, isAr }: { id: string; at?: number; v?: Yt; isAr: boolean }) {
   const t = at ? `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}` : '';
   return (
