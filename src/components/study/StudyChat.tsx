@@ -8,8 +8,33 @@ import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsShee
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
-type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[]; files?: string[] };
-type Attach = { mime: string; data: string; name: string };
+type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[]; files?: string[]; thumbs?: Thumb[] };
+type Thumb = { name: string; src?: string; pdf?: boolean };
+type Attach = { mime: string; data: string; name: string; thumb?: string };
+
+/** A small JPEG of a photo or of a PDF's first page, small enough to keep with the chat. */
+async function makeThumb(f: File): Promise<string | undefined> {
+  try {
+    let src: CanvasImageSource, w: number, h: number;
+    if (f.type === 'application/pdf') {
+      const { pdfjs } = await import('react-pdf');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+      const page = await pdf.getPage(1);
+      const vp = page.getViewport({ scale: 360 / page.getViewport({ scale: 1 }).width });
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      await page.render({ canvasContext: c.getContext('2d')!, viewport: vp } as any).promise;
+      src = c; w = c.width; h = c.height;
+    } else {
+      const bmp = await createImageBitmap(f); src = bmp; w = bmp.width; h = bmp.height;
+    }
+    const k = Math.min(1, 360 / Math.max(w, h));
+    const out = document.createElement('canvas'); out.width = Math.round(w * k); out.height = Math.round(h * k);
+    const ctx = out.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(src, 0, 0, out.width, out.height);
+    return out.toDataURL('image/jpeg', 0.72);
+  } catch { return undefined; }
+}
 type ChatMeta = { id: string; title: string; at: number };
 type Status = { s: 'reading' | 'thinking' | 'searching' | 'writing' | 'waiting'; q?: string; title?: string } | null;
 
@@ -67,6 +92,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [attach, setAttach] = useState<Attach[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(-1);
+  const [viewer, setViewer] = useState<Thumb | null>(null);
 
   const [refs, setRefs] = useState<TutorRef[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -132,7 +158,9 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     if (!list) return;
     const read = (f: File) => new Promise<Attach | null>(res => {
       if (!/^(image\/|application\/pdf)/.test(f.type) || f.size > 3.5e6) { res(null); return; }
-      const r = new FileReader(); r.onload = () => res({ mime: f.type, name: f.name, data: String(r.result).split(',')[1] || '' }); r.onerror = () => res(null); r.readAsDataURL(f);
+      const r = new FileReader();
+      r.onload = async () => res({ mime: f.type, name: f.name || (f.type.startsWith('image/') ? 'photo' : 'file.pdf'), data: String(r.result).split(',')[1] || '', thumb: await makeThumb(f) });
+      r.onerror = () => res(null); r.readAsDataURL(f);
     });
     const got = (await Promise.all(Array.from(list).slice(0, 4).map(read))).filter(Boolean) as Attach[];
     if (got.length < list.length) alert(L('Only images and PDFs up to 3.5 MB can be attached.', 'بتقدر ترفق صور أو PDF لحد 3.5 ميغا بس.'));
@@ -152,7 +180,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     const prior = before ?? messages;
     const files = before ? [] : attach;
     const history = prior.filter(m => !m.error && m.text).map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text }));
-    const base: Msg[] = [...prior, { role: 'user', text: question, files: files.length ? files.map(f => f.name) : undefined }];
+    const base: Msg[] = [...prior, { role: 'user', text: question, files: files.length ? files.map(f => f.name) : undefined, thumbs: files.length ? files.map(f => ({ name: f.name, src: f.thumb, pdf: f.mime === 'application/pdf' })) : undefined }];
     setAttach([]);
     let answer: Msg = { role: 'ai', text: '' };
     const show = () => setMessages([...base, { ...answer }]);
@@ -315,7 +343,11 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 
         {messages.map((m, i) => (
           <div key={i} className={`ch-msg is-${m.role} ${m.error ? 'is-error' : ''}`}>
-            {m.role === 'user' ? <>{m.files?.length ? <div className="ch-att-sent">{m.files.map(f => <span key={f}><Paperclip size={11} /> {f}</span>)}</div> : null}<p dir="auto">{m.text}</p></> : (
+            {m.role === 'user' ? <>{m.thumbs?.length ? <div className="ch-thumbs is-sent">{m.thumbs.map((t, ti) => (
+                  <button key={ti} type="button" className="ch-thumb" onClick={() => t.src && setViewer(t)} title={t.name}>
+                    {t.src ? <img src={t.src} alt={t.name} /> : <FileText size={20} />}{t.pdf && <span className="ch-thumb-tag">PDF</span>}
+                  </button>))}</div>
+                : m.files?.length ? <div className="ch-att-sent">{m.files.map(f => <span key={f}><Paperclip size={11} /> {f}</span>)}</div> : null}<p dir="auto">{m.text}</p></> : (
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
                 {m.text && (isSheet(m.text)
@@ -353,7 +385,13 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
         <div className="ch-starters">{starters.map(q => <button key={q} type="button" dir="auto" onClick={() => ask(q)}>{q}</button>)}</div>
       )}
       {attach.length > 0 && (
-        <div className="ch-att">{attach.map((a, ai) => <span key={ai}><Paperclip size={11} /> <span dir="auto">{a.name}</span><button type="button" onClick={() => setAttach(x => x.filter((_, j) => j !== ai))} aria-label={L('Remove', 'شيل')}><X size={12} /></button></span>)}</div>
+        <div className="ch-thumbs">{attach.map((a, ai) => (
+          <div key={ai} className="ch-thumb">
+            <button type="button" className="ch-thumb-open" onClick={() => setViewer({ name: a.name, src: a.mime.startsWith('image/') ? `data:${a.mime};base64,${a.data}` : a.thumb, pdf: a.mime === 'application/pdf' })} title={a.name}>
+              {a.thumb ? <img src={a.thumb} alt={a.name} /> : <FileText size={20} />}{a.mime === 'application/pdf' && <span className="ch-thumb-tag">PDF</span>}
+            </button>
+            <button type="button" className="ch-thumb-x" onClick={() => setAttach(x => x.filter((_, j) => j !== ai))} aria-label={L('Remove', 'شيل')}><X size={12} /></button>
+          </div>))}</div>
       )}
       <form className="ch-input" onSubmit={e => { e.preventDefault(); ask(input); }}>
         <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={e => addFiles(e.target.files)} />
@@ -367,6 +405,12 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
           ? <button type="button" onClick={() => abortRef.current?.abort()} aria-label={L('Stop', 'وقّف')}><Square size={14} /></button>
           : <button type="submit" disabled={!input.trim() || !refs} aria-label={L('Send', 'إرسال')}><ArrowUp size={17} /></button>}
       </form>
+      {viewer && (
+        <div className="ch-lightbox" role="dialog" aria-label={viewer.name} onClick={() => setViewer(null)}>
+          <img src={viewer.src} alt={viewer.name} onClick={e => e.stopPropagation()} />
+          <button type="button" aria-label={L('Close', 'سكّر')}><X size={20} /></button>
+        </div>
+      )}
     </div>
   );
 }
