@@ -57,7 +57,7 @@ async function drawSvg(apiKey: string, subject: string, labels: string[], ar: bo
 Rules:
 - viewBox="0 0 600 360", no width/height attributes, white/transparent background.
 - Draw the actual thing (its real shape and parts), recognisable, with simple strokes: stroke="#1d1b20", fill="none" (a light fill like #f3efe8 only where it helps), stroke-width 2–3, stroke-linecap="round", stroke-linejoin="round".
-- ${labels.length ? `Label these parts with leader lines and short text: ${labels.join(' | ')}.` : 'Label the important parts with leader lines and 1–3 word labels.'} Text: font-size 18, fill="#1d1b20", ${ar ? 'Arabic labels, direction="rtl"' : 'English labels'}.
+- ${labels.length ? `Mark these ${labels.length} parts with the numbers 1–${labels.length} in this order: ${labels.map((l, i) => `${i + 1} = ${l}`).join(', ')}.` : 'Mark up to 4 important parts with the numbers 1, 2, 3, 4.'} Write ONLY the number in a small circle (r=13, white fill, font-size 16, text-anchor="middle") placed in empty space outside the drawing, with a thin leader line to the part. No words anywhere in the SVG (the names are printed beside it). Numbers and leader lines must not cross or overlap each other or the strokes of the drawing.
 - No scripts, no images, no foreignObject. Return only the <svg>…</svg>.`;
   for (const model of TUTOR_MODELS) {
     try {

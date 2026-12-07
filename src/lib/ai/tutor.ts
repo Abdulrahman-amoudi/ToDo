@@ -248,6 +248,9 @@ For each rule: what it is, how to spot it, its cases in a table, a worked exampl
 ## الإجابات   (only if there were quiz questions)
 
 ### Rules
+- Tables: every row has exactly as many cells as the header, each cell under the right header, and no empty or "-" cells (drop a row rather than leave holes). Re-read each row against its header before moving on.
+- Every example must truly belong to the category, row or rule it is given for (check it against the book): a wrong example is worse than none. Example: «وأقيموا الصلاة» is a command from God to people, so it is not الدعاء.
+- One idea, one place: a diagram, a table and a drawing never repeat the same content.
 - Complete over short: never drop a point that the book explains or asks about, because if it can come in the exam it has to be in the sheet. Short means short sentences and bullets, not fewer points.
 - No padding: no generic intro paragraph, no repeating the same point in two places, no "how to revise" advice, no cheat-sheet table unless they asked for one.
 - Wrap every ayah, verse, quotation and Arabic example in ==…==.
@@ -268,13 +271,13 @@ const SHEET_STYLES: Record<SheetStyle, string> = {
   sketch: `
 ### Sheet template: SKETCH NOTES (the student picked this)
 First line is \`@sheet style=sketch\`. Same content rules, but explain the way a teacher sketches on the board: the app draws every diagram in a hand-drawn look, so use them freely wherever a sketch is clearer than words (a sentence split into its parts as boxes with arrows to what each part does, a rule as a decision path, a before/after, a comparison side by side):
-- DRAWINGS are the heart of this template: for every part, add at least one hand-drawn line drawing of the real thing being explained (a router and its ports, the heart and its chambers, the scene a verse describes, a camel in the desert, a student studying…). Write it as:
+- DRAWINGS: add a hand-drawn line drawing ONLY when the part is about something real you can see: a device or machine (router, cable, CPU), a body part, a place, an object, or a scene a text describes (a camel in the desert, a farmer sowing seed). Never draw a metaphor for an abstract idea or a grammar rule (no knights and lions for التشبيه, no notebooks or desks for grammar): for grammar and rules the picture is the example sentence itself, split into labelled boxes in a diagram (see below). If nothing in a part is drawable, it gets no drawing. Write a drawing as:
 ::sketch
-<one sentence describing exactly what to draw and from which angle, in English>
-- <label 1 in the sheet's language>
-- <label 2>
+<one sentence in English saying exactly what to draw, from which angle, with the parts that must be visible>
+- <name of part 1 in the sheet's language>
+- <name of part 2>
 ::
-  The app draws it in ink and numbers the parts with the labels you list (2–6 labels, in the order they should be numbered). Describe concrete, drawable things, never abstract ideas.
+  The app draws it and puts small numbers on the parts; your list (2–5 names, in order) is printed beside it as the key. Never also make a diagram that repeats the same drawing.
 - Draw diagrams as fenced blocks: a line \`\`\`diagram\`, then Mermaid code, then a line \`\`\`. Use them for processes (flowchart TD), how parts relate (flowchart LR or mindmap), steps between two sides (sequenceDiagram), and history (timeline). At least one per part when the topic has any structure; never a diagram that only repeats a list.
 - The page is narrow (A4), so diagrams must stay readable when printed: at most 4 boxes side by side on any level. A tree with more branches grows sideways instead: \`flowchart RL\` in Arabic sheets (root on the right), \`flowchart LR\` in English ones or is split into two diagrams. At most about 12 boxes per diagram.
 - Keep node labels short (2–5 words) and in the sheet's language. Put labels with spaces or Arabic in quotes: A["نص"]. No special characters like () or : inside unquoted labels.

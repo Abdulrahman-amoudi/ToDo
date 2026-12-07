@@ -70,11 +70,7 @@ function inline(s: string, ar: boolean): string {
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/==([^=]+)==/g, '<span class="ex">$1</span>')
     .replace(/\[\[w\d+\]\]/g, '')
-    .replace(/(?:\s*\[\[(?:\d+\s*[:·]\s*)?\d+\]\])+/g, run => {
-      const pages = [...new Set([...run.matchAll(/(\d+)\]\]/g)].map(m => Number(m[1])))].sort((a, b) => a - b);
-      const label = pages.length > 2 ? `${pages[0]}–${pages[pages.length - 1]}` : pages.join('، ');
-      return ` <span class="pg">${ar ? 'ص ' + label.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]) : 'p. ' + label}</span>`;
-    });
+    .replace(/(?:\s*\[\[(?:\d+\s*[:·]\s*)?\d*\]\])+/g, '')
 }
 
 /** Markdown-lite for the inside of a section or a box. */
@@ -122,7 +118,9 @@ function blocks(lines: string[], ar: boolean): string {
         if (!/^\s*\|?\s*:?-{2,}/.test(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
         i++;
       }
-      const [h, ...r] = rows;
+      const [h, ...r0] = rows;
+      const blank = (c?: string) => !c || /^[-—–]+$/.test(c);
+      const r = r0.filter(row => !blank(row[0]) && row.filter(c => !blank(c)).length * 2 >= h.length).map(row => row.length > h.length ? [...row.slice(0, h.length - 1), row.slice(h.length - 1).join(' · ')] : [...row, ...Array(h.length - row.length).fill('')]);
       out.push(`<table><thead><tr>${h.map(c => `<th>${inline(c, ar)}</th>`).join('')}</tr></thead><tbody>${r.map(row => `<tr>${row.map((c, ci) => `<td${ci === 0 ? ' class="k"' : ''}>${inline(c, ar)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
       continue;
     }
@@ -149,7 +147,7 @@ function blocks(lines: string[], ar: boolean): string {
   return out.join('\n');
 }
 
-const FONTS_URL = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@500;700&family=Reem+Kufi+Ink&family=Kalam:wght@400;700&display=swap';
+const FONTS_URL = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap';
 
 const toArDigits = (n: number) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
@@ -178,14 +176,14 @@ const drawOf = (text: string) => headParam(text, 'draw') === 'vector' ? 'vector'
 function tplCss(t: Tpl): string {
   const [a, a2, b, b2, paper, line, ink] = t.c;
   const fonts = t.font === 'hand'
-    ? `body{font-family:'Noto Naskh Arabic','Kalam',serif;font-size:10.8pt}h1,h2,.head h2,h3{font-family:'Reem Kufi Ink','Kalam','Noto Naskh Arabic',serif}`
+    ? `body{font-size:10.6pt}h1,.head h2{letter-spacing:0}`
     : '';
   const head = t.head === 'bar'
     ? `.head{background:${a};border:0;border-radius:6px;padding:6px 10px}.head h2,.head .meta{color:#fff}.head .n{background:#fff;color:${a}}`
     : t.head === 'line'
       ? `.head{border-bottom:1.5px solid ${a}}.head .n{background:transparent;color:${a};border:1.5px solid ${a}}`
       : '';
-  const ruled = t.id === 'notebook' ? `body{background-image:repeating-linear-gradient(transparent 0 23px,#e4e9f5 23px 24px)}` : '';
+  const ruled = t.id === 'notebook' ? `.sec{border-inline-start:2px solid #f0c9d2;padding-inline-start:10px}` : '';
   const ink2 = t.id === 'ink' ? `th{background:#fff!important;color:#111!important;border-bottom:1.5px solid #111}.box{border:1px solid #999!important}.one{background:#fff;border-inline-start-color:#111}` : '';
   return `:root{--ink:${ink};--wine:${a};--wine2:${a2};--teal:${b};--teal2:${b2};--sand:${paper};--line:${line}}${fonts}${head}${ruled}${ink2}`;
 }
@@ -209,7 +207,7 @@ export function sheetToHtml(text: string, tplId?: TemplateId): string {
     } else parts[parts.length - 1].lines.push(lines[i]);
   }
   const long = parts.length >= 5 && src.length / Math.max(1, parts.length) > 1100;
-  const num = (n: number) => (ar ? toArDigits(n) : String(n));
+  const num = (n: number) => String(n); // same digits as the text the tutor writes
   const style = sheetStyle(text);
 
   const examHead = style === 'qbank' ? `<div class="exam-head"><span>${ar ? 'الاسم' : 'Name'}: <i></i></span><span>${ar ? 'التاريخ' : 'Date'}: <i></i></span><span>${ar ? 'العلامة' : 'Score'}: <i></i></span></div>` : '';
@@ -290,8 +288,17 @@ async function loadSheetFonts() {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTS_URL; l.dataset.sheetFonts = '1'; document.head.appendChild(l);
   }
   try {
-    await Promise.race([Promise.all(['500 16px "IBM Plex Sans Arabic"', '500 16px "Noto Naskh Arabic"', '16px "Kalam"'].map(f => document.fonts.load(f, 'أبجد abc'))), new Promise(r => setTimeout(r, 3500))]);
+    await Promise.race([Promise.all(['500 16px "IBM Plex Sans Arabic"', '500 16px "Noto Naskh Arabic"'].map(f => document.fonts.load(f, 'أبجد abc'))), new Promise(r => setTimeout(r, 3500))]);
   } catch { /* fall back to system fonts */ }
+}
+
+/** A top-down tree with more than 4 children under one box is unreadable on A4: turn it sideways. */
+function widen(code: string, ar: boolean): string {
+  const m = /^\s*(flowchart|graph)\s+(TD|TB)\b/im.exec(code);
+  if (!m) return code;
+  const kids = new Map<string, number>();
+  for (const e of code.matchAll(/^\s*([\w-]+)[^\n]*?--+>/gm)) kids.set(e[1], (kids.get(e[1]) || 0) + 1);
+  return Math.max(0, ...kids.values()) > 4 ? code.replace(m[0], `${m[1]} ${ar ? 'RL' : 'LR'}`) : code;
 }
 
 async function drawDiagrams(html: string, tplId?: TemplateId): Promise<string> {
@@ -303,7 +310,7 @@ async function drawDiagrams(html: string, tplId?: TemplateId): Promise<string> {
     await loadSheetFonts();
     const { default: mermaid } = await import('mermaid');
     mermaid.initialize({ startOnLoad: false, theme: 'base', securityLevel: 'strict', look: sketch ? 'handDrawn' : 'classic', handDrawnSeed: 7,
-      fontFamily: t.font === 'hand' ? 'Kalam, "Noto Naskh Arabic", sans-serif' : '"IBM Plex Sans Arabic", sans-serif',
+      fontFamily: '"IBM Plex Sans Arabic", sans-serif',
       themeVariables: { primaryColor: t.id === 'ink' ? '#ffffff' : a2, primaryBorderColor: a, primaryTextColor: ink, textColor: ink, lineColor: a,
         secondaryColor: b2, tertiaryColor: paper, mainBkg: t.id === 'ink' ? '#ffffff' : a2, nodeBorder: a, clusterBkg: paper, clusterBorder: a,
         actorBkg: a2, actorBorder: a, actorTextColor: ink, signalColor: ink, signalTextColor: ink, noteBkgColor: paper, noteBorderColor: a,
@@ -315,7 +322,7 @@ async function drawDiagrams(html: string, tplId?: TemplateId): Promise<string> {
     let out = parts[0];
     for (let k = 1; k < parts.length; k += 2) {
       try {
-        const { svg } = await mermaid.render(`dg${Date.now().toString(36)}${k}`, unesc(parts[k]));
+        const { svg } = await mermaid.render(`dg${Date.now().toString(36)}${k}`, widen(unesc(parts[k]), /lang="ar"/.test(html)));
         out += `<figure class="diagram">${svg}</figure>`;
       } catch { /* bad diagram: skip it */ }
       out += parts[k + 1];
@@ -335,7 +342,7 @@ body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;color:var(--ink);fo
 .ex{font-size:1.08em}
 h1{font-size:25pt;margin:4px 0 0;line-height:1.3}
 .cover{margin-bottom:12px}
-.cover.full{min-height:250mm;display:flex;flex-direction:column;justify-content:center;break-after:page}
+.cover.full{break-after:page}
 .cover .kick{color:var(--wine);font-weight:700}
 .toc{margin-top:14px;border-top:1.5px solid var(--line)}
 .toc div{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
@@ -376,7 +383,7 @@ ol>li{margin:4px 0}
 b{font-weight:700}
 .foot{margin-top:18px;text-align:center;color:#b3aca3;font-size:8pt}
 .diagram{margin:8px 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;text-align:center;break-inside:avoid}
-.diagram svg{max-width:100%;height:auto;max-height:235mm}
+.diagram svg{max-width:100%;height:auto;max-height:150mm}
 .diagram svg .nodeLabel,.diagram svg .label{font-weight:500}
 .diagram svg foreignObject{overflow:visible}
 .diagram svg foreignObject > div{display:flex!important;align-items:center;justify-content:center;width:100%;height:100%;text-align:center;line-height:1.35!important;white-space:normal!important}
@@ -394,7 +401,8 @@ pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;whit
 .st-qbank h3{margin-top:12px}
 .sketch-fig{margin:8px 0 10px;break-inside:avoid;display:flex;gap:12px;align-items:center}
 .sketch-fig .sk-art{flex:1;min-width:0;text-align:center}
-.sketch-fig .sk-art img,.sketch-fig .sk-art svg{max-width:100%;max-height:85mm;height:auto;mix-blend-mode:multiply}
+.sketch-fig .sk-art img,.sketch-fig .sk-art svg{max-width:100%;max-height:70mm;height:auto;mix-blend-mode:multiply}
+.sketch-fig .sk-art svg text{font-family:'IBM Plex Sans Arabic',sans-serif}
 .sketch-fig figcaption{flex:0 0 34%;font-size:9.5pt}
 .sketch-fig figcaption ol{margin:0;padding-inline-start:18px}
 .sketch-fig.is-empty{display:none}
