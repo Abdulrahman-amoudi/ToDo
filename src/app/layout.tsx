@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Caveat, Lemonada, Bricolage_Grotesque, Instrument_Se
 import "./globals.css";
 import "./design.css";
 import "./glass.css";
+import { ThemeFavicon } from "@/components/AppLogo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -119,6 +120,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <filter id="pn-rough"><feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="7" /><feDisplacementMap in="SourceGraphic" scale="2.2" /></filter>
           <filter id="pn-ink"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="3" result="n" /><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.25" result="m" /><feComposite in="SourceGraphic" in2="m" operator="in" result="c" /><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="11" result="w" /><feDisplacementMap in="c" in2="w" scale="2" /></filter>
         </svg>
+        <ThemeFavicon />
         {children}
       </body>
     </html>
