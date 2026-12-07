@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Check, Download, Eye, Copy, RefreshCw, Paperclip, X, MessageSquarePlus, History, SlidersHorizontal, Trash2, Files } from 'lucide-react';
+import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Check, Download, Eye, Copy, RefreshCw, Paperclip, X, MessageSquarePlus, History, SlidersHorizontal, Trash2, Files, Pencil } from 'lucide-react';
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
@@ -37,7 +37,7 @@ async function makeThumb(f: File): Promise<string | undefined> {
     return out.toDataURL('image/jpeg', 0.72);
   } catch { return undefined; }
 }
-type ChatMeta = { id: string; title: string; at: number };
+type ChatMeta = { id: string; title: string; at: number; named?: boolean };
 type Status = { s: 'reading' | 'thinking' | 'searching' | 'writing' | 'waiting'; q?: string; title?: string } | null;
 
 type Props = {
@@ -159,9 +159,16 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     store.set(msgKey, list.slice(-40));
     const first = list.find(m => m.role === 'user')?.text || '';
     if (!first) return;
-    setChats(cs => { const next = [{ id: chatId, title: first.slice(0, 60), at: Date.now() }, ...cs.filter(c => c.id !== chatId)].slice(0, 30); store.set(idxKey, next); return next; });
+    setChats(cs => { const old = cs.find(c => c.id === chatId); const next = [{ id: chatId, title: old?.named ? old.title : first.slice(0, 60), named: old?.named, at: Date.now() }, ...cs.filter(c => c.id !== chatId)].slice(0, 30); store.set(idxKey, next); return next; });
   };
   const newChat = () => { if (busy) return; setChatId(Date.now().toString(36)); setMessages([]); setMenu(''); setAttach([]); };
+  const [renaming, setRenaming] = useState<{ id: string; v: string } | null>(null);
+  const renameChat = (id: string, title: string) => {
+    const t = title.trim().slice(0, 80);
+    setRenaming(null);
+    if (!t) return;
+    setChats(cs => { const next = cs.map(c => c.id === id ? { ...c, title: t, named: true } : c); store.set(idxKey, next); return next; });
+  };
   const openChat = (id: string) => { if (busy) return; setChatId(id); setMenu(''); };
   const deleteChat = (id: string) => {
     const k = id === 'main' ? `vt_chat_v2_${scopeKey}` : `vt_chat_v2_${scopeKey}#${id}`;
@@ -308,8 +315,15 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                 {chats.length === 0 && <p className="ch-menu-h">{L('Your chats will show up here.', 'محادثاتك رح تبين هون.')}</p>}
                 {chats.map(c => (
                   <div key={c.id} className={`ch-menu-chat ${c.id === chatId ? 'is-on' : ''}`}>
+                    {renaming?.id === c.id
+                      ? <form className="ch-rename" onSubmit={e => { e.preventDefault(); renameChat(c.id, renaming.v); }}>
+                          <input dir="auto" autoFocus value={renaming.v} onChange={e => setRenaming({ id: c.id, v: e.target.value })} onBlur={() => renameChat(c.id, renaming.v)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} aria-label={L('Chat name', 'اسم المحادثة')} />
+                        </form>
+                      : <>
                     <button type="button" onClick={() => openChat(c.id)}><span dir="auto" className="ch-menu-t">{c.title}</span><small>{new Date(c.at).toLocaleDateString(isAr ? 'ar' : undefined, { day: 'numeric', month: 'short' })}</small></button>
+                    <button type="button" className="ch-menu-del is-edit" onClick={() => setRenaming({ id: c.id, v: c.title })} aria-label={L('Rename chat', 'غيّر الاسم')} title={L('Rename', 'غيّر الاسم')}><Pencil size={13} /></button>
                     <button type="button" className="ch-menu-del" onClick={() => deleteChat(c.id)} aria-label={L('Delete chat', 'احذف المحادثة')}><Trash2 size={13} /></button>
+                      </>}
                   </div>
                 ))}
               </div>
