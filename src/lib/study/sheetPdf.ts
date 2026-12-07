@@ -15,8 +15,13 @@
 
 export const isSheet = (text: string) => /(^|\n)[^\S\n]*@sheet\b/.test(text);
 
-export type SheetStyle = 'classic' | 'visual' | 'qbank';
-export const sheetStyle = (text: string): SheetStyle => (/@sheet[^\n]*style\s*=\s*(visual|qbank)/i.exec(text)?.[1]?.toLowerCase() as SheetStyle) || 'classic';
+export type SheetStyle = 'classic' | 'sketch' | 'qbank' | 'cheat' | 'mindmap';
+export const sheetStyle = (text: string): SheetStyle => {
+  const m = /@sheet[^\n]*style\s*=\s*(visual|sketch|qbank|cheat|mindmap)/i.exec(text)?.[1]?.toLowerCase();
+  return (m === 'visual' ? 'sketch' : m as SheetStyle) || 'classic';
+};
+/** Each sheet template has its own look; the tutor also writes the content to suit it. */
+const STYLE_TPL: Record<SheetStyle, TemplateId> = { classic: 'classic', sketch: 'notebook', qbank: 'ink', cheat: 'ocean', mindmap: 'forest' };
 
 export type SheetInfo = { title: string; kicker: string; sections: string[] };
 
@@ -153,6 +158,7 @@ export const TEMPLATES: Tpl[] = [
   { id: 'ink', en: 'Ink saver', ar: 'توفير حبر', c: ['#111111', '#ffffff', '#444444', '#ffffff', '#ffffff', '#bbbbbb', '#111111'], font: 'plex', head: 'line' },
 ];
 const tplOf = (id?: string) => TEMPLATES.find(t => t.id === id) || TEMPLATES[0];
+const tplFor = (text: string) => STYLE_TPL[sheetStyle(text)];
 
 function tplCss(t: Tpl): string {
   const [a, a2, b, b2, paper, line, ink] = t.c;
@@ -170,7 +176,7 @@ function tplCss(t: Tpl): string {
 }
 
 export function sheetToHtml(text: string, tplId?: TemplateId): string {
-  const tpl = tplOf(tplId);
+  const tpl = tplOf(tplId || STYLE_TPL[sheetStyle(text)]);
   const src = body(text);
   const ar = (src.match(/[؀-ۿ]/g) || []).length > src.length * 0.2;
   const lines = src.split('\n');
@@ -190,7 +196,8 @@ export function sheetToHtml(text: string, tplId?: TemplateId): string {
   const num = (n: number) => (ar ? toArDigits(n) : String(n));
   const style = sheetStyle(text);
 
-  const cover = `<section class="cover${long ? ' full' : ''}">
+  const examHead = style === 'qbank' ? `<div class="exam-head"><span>${ar ? 'الاسم' : 'Name'}: <i></i></span><span>${ar ? 'التاريخ' : 'Date'}: <i></i></span><span>${ar ? 'العلامة' : 'Score'}: <i></i></span></div>` : '';
+  const cover = style === 'cheat' ? `<section class="cover"><h1>${inline(title || (ar ? 'ملخص' : 'Cheat sheet'), ar)}</h1>${kicker ? `<div class="kick">${inline(kicker, ar)}</div>` : ''}${intro.some(l => l.trim()) ? blocks(intro, ar) : ''}</section>` : `<section class="cover${long && style !== 'qbank' ? ' full' : ''}">${examHead}
   ${kicker ? `<div class="kick">${inline(kicker, ar)}</div>` : ''}
   <h1>${inline(title || (ar ? 'ملخص' : 'Study sheet'), ar)}</h1>
   ${parts.length > 1 ? `<div class="toc">${parts.map((p, i) => `<div><span class="u">${num(i + 1)}</span><span>${inline(p.title, ar)}</span>${p.meta ? `<span class="p">${inline(p.meta, ar)}</span>` : ''}</div>`).join('')}</div>` : ''}
@@ -206,9 +213,9 @@ export function sheetToHtml(text: string, tplId?: TemplateId): string {
 <title>${esc(title || 'Study sheet')}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="${FONTS_URL}" rel="stylesheet">
-<style>${CSS}${tplCss(tpl)}</style></head><body class="st-${style} tpl-${tpl.id}${style === 'visual' || tpl.sketch ? ' sketch' : ''}">
+<style>${CSS}${tplCss(tpl)}</style></head><body class="st-${style} tpl-${tpl.id}${tpl.sketch ? ' sketch' : ''}">
 ${cover}
-${secs}
+${style === 'cheat' ? `<div class="cols">${secs}</div>` : secs}
 <div class="foot">Shattib · شطّب</div>
 </body></html>`;
 }
@@ -322,13 +329,45 @@ pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;whit
 .st-qbank ol>li{margin:5px 0;padding-inline-start:2px}
 .st-qbank ol>li::marker{font-weight:700;color:var(--wine)}
 .st-qbank h3{margin-top:12px}
-.st-visual .sec p,.st-visual .sec li{font-size:10pt}
-.st-visual .diagram{border-color:#e8dcdc;background:#fffdfb}
+.st-sketch .sec p,.st-sketch .sec li{font-size:10.4pt}
+.st-sketch .diagram{border:0;background:transparent;padding:4px 0}
+.st-sketch .box{border-radius:10px 4px 12px 6px}
+/* Question bank: an exam paper */
+.st-qbank{font-family:'Noto Naskh Arabic',Georgia,serif}
+.st-qbank h1{font-size:20pt;text-align:center}
+.st-qbank .cover .kick{text-align:center;color:#444}
+.st-qbank .toc{display:none}
+.exam-head{display:flex;gap:14px;border:1.5px solid #111;border-radius:4px;padding:7px 10px;margin-bottom:10px;font-size:10pt}
+.exam-head span{flex:1;display:flex;gap:6px;align-items:flex-end}
+.exam-head i{flex:1;border-bottom:1px dotted #111;height:1em}
+.st-qbank .head{border-bottom:1.5px solid #111;border-top:1.5px solid #111;padding:4px 0}
+.st-qbank ol>li{margin:7px 0}
+.st-qbank .box.answers{border:1.5px solid #111;break-before:auto}
+.st-qbank .box.answers th{background:#111}
+/* Cheat sheet: two dense columns */
+.st-cheat{font-size:8.6pt;line-height:1.45}
+.st-cheat .cover{margin-bottom:6px;border-bottom:2px solid var(--wine);padding-bottom:4px}
+.st-cheat h1{font-size:16pt;margin:0}
+.st-cheat .cols{columns:2;column-gap:6mm;column-rule:1px solid var(--line)}
+.st-cheat .sec{break-inside:avoid;margin:0 0 7px}
+.st-cheat .head{padding:3px 7px;margin-bottom:4px}
+.st-cheat .head h2{font-size:10.5pt}
+.st-cheat .head .n{font-size:9pt;padding:0 6px}
+.st-cheat .head .meta{font-size:7.5pt}
+.st-cheat table{font-size:8.2pt}
+.st-cheat th,.st-cheat td{padding:2px 5px}
+.st-cheat .box{padding:4px 7px;margin:4px 0}
+.st-cheat ul,.st-cheat ol{margin:1px 0 3px;padding-inline-start:14px}
+.st-cheat .foot{margin-top:6px}
+/* Mind maps */
+.st-mindmap .cover .diagram{border:0;margin-top:12px}
+.st-mindmap .diagram{border:0;background:transparent}
+.st-mindmap .sec{break-inside:avoid}
 `;
 
 /** Opens the print dialog for the sheet, where "Save as PDF" gives the file. */
 export async function printSheet(text: string, tpl?: TemplateId): Promise<void> {
-  const html = await drawDiagrams(sheetToHtml(text, tpl), tpl);
+  const html = await drawDiagrams(sheetToHtml(text, tpl), tpl || tplFor(text));
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none';
@@ -347,7 +386,7 @@ export async function printSheet(text: string, tpl?: TemplateId): Promise<void> 
 /** Opens the sheet in a new tab, for a look before printing. */
 export async function previewSheet(text: string, tpl?: TemplateId) {
   const tab = window.open('', '_blank');
-  const url = URL.createObjectURL(new Blob([await drawDiagrams(sheetToHtml(text, tpl), tpl)], { type: 'text/html' }));
+  const url = URL.createObjectURL(new Blob([await drawDiagrams(sheetToHtml(text, tpl), tpl || tplFor(text))], { type: 'text/html' }));
   if (tab) tab.location.href = url; else window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }

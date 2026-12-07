@@ -4,7 +4,7 @@ import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Chec
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
-import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle, TEMPLATES, type TemplateId } from '@/lib/study/sheetPdf';
+import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle } from '@/lib/study/sheetPdf';
 import type { SheetStyle } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
@@ -72,11 +72,12 @@ const keyTail = (k: string) => k.slice(-6);
 
 /** A tutor over the student's documents: reads the real PDFs, explains beyond them, searches the web when needed. */
 const STYLE_KEY = 'vt_sheet_style';
-const TPL_KEY = 'vt_sheet_tpl';
 const STYLES: { id: SheetStyle; en: string; ar: string; dEn: string; dAr: string }[] = [
-  { id: 'classic', en: 'Classic', ar: 'عادي', dEn: 'Explanation, tables and boxes', dAr: 'شرح وجداول وصناديق' },
-  { id: 'visual', en: 'Visual', ar: 'مرسوم', dEn: 'Diagrams, flowcharts and wireframes', dAr: 'رسومات ومخططات' },
-  { id: 'qbank', en: 'Question bank', ar: 'بنك أسئلة', dEn: 'Questions per topic + answer table', dAr: 'أسئلة لكل درس + جدول إجابات' },
+  { id: 'classic', en: 'Study notes', ar: 'شرح كامل', dEn: 'Full explanation, tables and boxes', dAr: 'شرح كامل مع جداول وصناديق' },
+  { id: 'sketch', en: 'Sketch notes', ar: 'دفتر مرسوم', dEn: 'Notebook paper with hand-drawn diagrams', dAr: 'ورق دفتر ورسومات بخط اليد' },
+  { id: 'qbank', en: 'Question bank', ar: 'بنك أسئلة', dEn: 'Exam paper, answer table after each topic', dAr: 'ورقة امتحان وجدول إجابات بعد كل درس' },
+  { id: 'cheat', en: 'Cheat sheet', ar: 'ملخص مكثف', dEn: 'Two dense columns, 1–2 pages', dAr: 'عمودين مضغوطين، صفحة أو صفحتين' },
+  { id: 'mindmap', en: 'Mind maps', ar: 'خرائط ذهنية', dEn: 'A map of the whole unit, then one per topic', dAr: 'خريطة للوحدة كاملة وخريطة لكل درس' },
 ];
 
 export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenSource, pending, compact }: Props) {
@@ -101,14 +102,9 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [attach, setAttach] = useState<Attach[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(-1);
-  const [pdfStyle, setPdfStyle] = useState<SheetStyle>(() => store.get<SheetStyle>(STYLE_KEY, 'classic'));
+  const [pdfStyle, setPdfStyle] = useState<SheetStyle>(() => { const v = store.get<string>(STYLE_KEY, 'classic'); return (v === 'visual' ? 'sketch' : STYLES.some(x => x.id === v) ? v : 'classic') as SheetStyle; });
   const styleRef = useRef(pdfStyle);
   const pickStyle = (v: SheetStyle) => { setPdfStyle(v); styleRef.current = v; store.set(STYLE_KEY, v); };
-  const remakeAs = (v: SheetStyle) => {
-    pickStyle(v);
-    const st = STYLES.find(x => x.id === v)!;
-    ask(L(`Remake the same sheet (same scope) in the ${st.en} style.`, `اعمل نفس الورقة (نفس المحتوى) بشكل ${st.ar}.`));
-  };
   const [viewer, setViewer] = useState<Thumb | null>(null);
 
   const [refs, setRefs] = useState<TutorRef[] | null>(null);
@@ -331,7 +327,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                     <span className={`ch-radio ${m.id === model ? 'is-on' : ''}`} /> {L(m.en, m.ar)}
                   </button>
                 ))}
-                <p className="ch-menu-h">{L('PDF style', 'شكل الـ PDF')}</p>
+                <p className="ch-menu-h">{L('PDF template (pick before asking)', 'قالب الـ PDF (اختاره قبل ما تطلب)')}</p>
                 {STYLES.map(st => (
                   <button key={st.id} type="button" role="menuitemradio" aria-checked={pdfStyle === st.id} onClick={() => pickStyle(st.id)}>
                     <span className={`ch-radio ${pdfStyle === st.id ? 'is-on' : ''}`} /><span className="ch-menu-t">{L(st.en, st.ar)}<small className="ch-menu-d">{L(st.dEn, st.dAr)}</small></span>
@@ -374,8 +370,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
                 {m.text && (isSheet(m.text)
-                  ? <><SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />} />
-                  {!(busy && i === messages.length - 1) && <div className="ch-remake"><span>{L('Make it:', 'اعملها:')}</span>{STYLES.filter(st => st.id !== sheetStyle(m.text)).map(st => <button key={st.id} type="button" disabled={busy} onClick={() => remakeAs(st.id)}>{L(st.en, st.ar)}</button>)}</div>}</>
+                  ? <><SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />} /></>
                   : <Answer text={m.text} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />)}
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">
@@ -387,8 +382,8 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                     {!m.error && <button type="button" onClick={() => copyText(i, m.text)}>{copied === i ? <Check size={13} /> : <Copy size={13} />} {copied === i ? L('Copied', 'انسخ') : L('Copy', 'نسخ')}</button>}
                     {messages[i - 1]?.role === 'user' && <button type="button" onClick={() => retry(i)} disabled={busy}><RefreshCw size={13} /> {L('Retry', 'أعد')}</button>}
                     {!m.error && !isSheet(m.text) && m.text.length > 300 && <>
-                      <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel), store.get<TemplateId>(TPL_KEY, 'classic'))}><Download size={13} /> PDF</button>
-                      <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel), store.get<TemplateId>(TPL_KEY, 'classic'))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
+                      <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Download size={13} /> PDF</button>
+                      <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
                     </>}
                   </div>
                 )}
@@ -493,32 +488,22 @@ function SheetCard({ text, writing, isAr, render }: { text: string; writing: boo
   const info = useMemo(() => sheetInfo(text), [text]);
   const [open, setOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [tpl, setTpl] = useState<TemplateId>(() => store.get<TemplateId>(TPL_KEY, 'classic'));
-  const pick = (id: TemplateId) => { setTpl(id); store.set(TPL_KEY, id); };
   return (
     <div className="ch-sheet" dir="auto">
       <div className="ch-sheet-top">
         <FileText size={30} strokeWidth={1.5} />
         <div>
           <b>{info.title || L('Study sheet', 'ورقة مراجعة')}</b>
-          <span>{writing ? L(`Writing… ${info.sections.length} sections so far`, `عم يكتب… ${info.sections.length} أقسام لهلأ`) : L(`${info.sections.length} sections · ready to print`, `${info.sections.length} أقسام · جاهزة للطباعة`)}</span>
+          <span>{writing ? L(`Writing… ${info.sections.length} sections so far`, `عم يكتب… ${info.sections.length} أقسام لهلأ`) : L(`${(STYLES.find(x => x.id === sheetStyle(text)) || STYLES[0]).en} · ${info.sections.length} sections`, `${(STYLES.find(x => x.id === sheetStyle(text)) || STYLES[0]).ar} · ${info.sections.length} أقسام`)}</span>
         </div>
       </div>
       {info.sections.length > 0 && <ol className="ch-sheet-toc">{info.sections.map((s, i) => <li key={i}>{s}</li>)}</ol>}
       <div className="ch-sheet-actions">
-        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text, tpl); } finally { setPrinting(false); } }}>
+        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text); } finally { setPrinting(false); } }}>
           {printing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {L('Save as PDF', 'حفظ PDF')}
         </button>
-        <button type="button" disabled={writing} onClick={() => previewSheet(text, tpl)}><Eye size={14} /> {L('Preview', 'معاينة')}</button>
+        <button type="button" disabled={writing} onClick={() => previewSheet(text)}><Eye size={14} /> {L('Preview', 'معاينة')}</button>
         <button type="button" onClick={() => setOpen(v => !v)}>{open ? L('Hide text', 'خبّي النص') : L('Read here', 'اقرأ هون')}</button>
-      </div>
-      <div className="ch-tpls" role="radiogroup" aria-label={L('Template', 'التصميم')}>
-        <span>{L('Template', 'التصميم')}</span>
-        {TEMPLATES.map(t => (
-          <button key={t.id} type="button" role="radio" aria-checked={tpl === t.id} className={tpl === t.id ? 'is-on' : ''} onClick={() => pick(t.id)} title={L(t.en, t.ar)}>
-            <i style={{ background: `linear-gradient(135deg, ${t.c[0]} 50%, ${t.c[2]} 50%)` }} />{L(t.en, t.ar)}
-          </button>
-        ))}
       </div>
       {open && render(sheetAsChat(text))}
     </div>

@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
         await runTutor({
           apiKey, model: body.model ? String(body.model) : undefined, language: body.language, profile: body.profile ? String(body.profile).slice(0, 1500) : undefined,
           web: body.web !== false, sources, history, question, emit,
-          sheetStyle: ['visual', 'qbank'].includes(body.sheetStyle) ? body.sheetStyle : 'classic',
+          sheetStyle: ['sketch', 'qbank', 'cheat', 'mindmap'].includes(body.sheetStyle) ? body.sheetStyle : body.sheetStyle === 'visual' ? 'sketch' : 'classic',
           attachments: (Array.isArray(body.attachments) ? body.attachments : []).slice(0, 4)
             .filter((a: any) => /^(image\/(png|jpe?g|webp|heic)|application\/pdf)$/.test(String(a?.mime)) && typeof a?.data === 'string')
             .map((a: any) => ({ mime: String(a.mime), data: String(a.data), name: String(a.name || 'file').slice(0, 80) })),

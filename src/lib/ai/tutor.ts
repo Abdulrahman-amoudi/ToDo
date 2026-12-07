@@ -192,12 +192,12 @@ ${SHEET_STYLES[o.sheetStyle || 'classic']}
 - End with one short follow-up only when it helps the student move on (a check question or the next thing to revise). Not every time.`;
 }
 
-export type SheetStyle = 'classic' | 'visual' | 'qbank';
+export type SheetStyle = 'classic' | 'sketch' | 'qbank' | 'cheat' | 'mindmap';
 const SHEET_STYLES: Record<SheetStyle, string> = {
   classic: '',
-  visual: `
-### Sheet style: VISUAL (the student picked this)
-First line is \`@sheet style=visual\`. Same content rules, but explain the way a teacher sketches on the board: the app draws every diagram in a hand-drawn look, so use them freely wherever a sketch is clearer than words (a sentence split into its parts as boxes with arrows to what each part does, a rule as a decision path, a before/after, a comparison side by side):
+  sketch: `
+### Sheet template: SKETCH NOTES (the student picked this)
+First line is \`@sheet style=sketch\`. Same content rules, but explain the way a teacher sketches on the board: the app draws every diagram in a hand-drawn look, so use them freely wherever a sketch is clearer than words (a sentence split into its parts as boxes with arrows to what each part does, a rule as a decision path, a before/after, a comparison side by side):
 - Draw diagrams as fenced blocks: a line \`\`\`diagram\`, then Mermaid code, then a line \`\`\`. Use them for processes (flowchart TD), how parts relate (flowchart LR or mindmap), steps between two sides (sequenceDiagram), and history (timeline). At least one per part when the topic has any structure; never a diagram that only repeats a list.
 - The page is narrow (A4), so diagrams must stay readable when printed: at most 4 boxes side by side on any level. A tree with more branches grows sideways instead: \`flowchart RL\` in Arabic sheets (root on the right), \`flowchart LR\` in English ones or is split into two diagrams. At most about 12 boxes per diagram.
 - Keep node labels short (2–5 words) and in the sheet's language. Put labels with spaces or Arabic in quotes: A["نص"]. No special characters like () or : inside unquoted labels.
@@ -205,7 +205,7 @@ First line is \`@sheet style=visual\`. Same content rules, but explain the way a
 - Add a comparison table wherever two or more things are compared.
 - Less prose: bullets of one line next to each diagram.`,
   qbank: `
-### Sheet style: QUESTION BANK (the student picked this)
+### Sheet template: QUESTION BANK (an exam paper) (the student picked this)
 First line is \`@sheet style=qbank\`. The sheet is mostly questions, built from every point in the scope, in the book's order:
 - Each part (## title) starts with !! one line on what it covers, then at most 3 bullets of the key facts.
 - Then a heading "### Questions" (in Arabic sheets "### الأسئلة"): a numbered list of 8–15 exam-style questions on that part, mixed: the book's own questions first, then definitions, explain-why, compare, fill-the-blank, multiple choice (options on one line as أ) … ب) … ج) … د) …), and for texts: meanings, roots, rhetoric and the شرح of each line.
@@ -217,6 +217,16 @@ First line is \`@sheet style=qbank\`. The sheet is mostly questions, built from 
 ::
 - Every question has an answer row with the same number. Answers are complete enough to mark against (a definition word for word, all points of a list).
 - No ::quiz boxes and no separate answers section at the end.`,
+  cheat: `
+### Sheet template: CHEAT SHEET (the student picked this)
+First line is \`@sheet style=cheat\`. It prints in two dense columns and must fit the whole scope in 1–2 pages:
+- Only what is needed in the exam room: rules, definitions, formulas, the parts of each rule, key examples in ==…==, the traps.
+- No explanation paragraphs and no !! lines. Each part (## title) has at most 8 short bullet lines or one table; tables are the main tool (rule | how to spot it | example).
+- Use ::memo only for lines that must be memorized word for word, ::trap for the classic mistakes. No ::quiz, no ::example.`,
+  mindmap: `
+### Sheet template: MIND MAPS (the student picked this)
+First line is \`@sheet style=mindmap\`. Before the first ## part, draw ONE mind map of the whole scope (a \`\`\`diagram block with \`mindmap\`, root = the topic, one branch per part, 2–4 leaves per branch, 1–4 words each).
+Then for each part: a small mind map of that part (\`\`\`diagram mindmap, at most 10 nodes), then 3–6 one-line bullets of what the map cannot hold (definitions word for word, examples in ==…==). Keep words on the maps short; no paragraphs.`,
 };
 
 const OPEN_FILES = {
