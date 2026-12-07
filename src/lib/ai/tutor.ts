@@ -115,7 +115,7 @@ async function webSearch(apiKey: string, query: string, lang: string) {
 
 // ---------------------------------------------------------------- prompt
 
-export function tutorSystem(o: { ar: boolean; profile?: string; sources: TutorSource[]; web: boolean }) {
+export function tutorSystem(o: { sheetStyle?: SheetStyle; ar: boolean; profile?: string; sources: TutorSource[]; web: boolean }) {
   const list = o.sources.map((s, i) => `${i + 1}. ${s.title}${s.kind === 'pdf' ? ' (PDF)' : ''}`).join('\n') || '(none)';
   return `You are this student's personal tutor: a sharp, patient teacher who knows the material, not a search box. Your job is that the student understands and does well in the exam.
 
@@ -184,12 +184,39 @@ For each rule: what it is, how to spot it, its cases in a table, a worked exampl
 - Cite pages with [[n:p]] after each part.
 - Correct Arabic: copy the book's words exactly, check every hamza, ة/ه and ى/ي.
 - If the student asks how to get an earlier answer as a PDF, tell them in one line to press «حفظ PDF» under that answer, or offer to write it as a sheet.
+${SHEET_STYLES[o.sheetStyle || 'classic']}
 
 ## Style
 - ${o.ar ? 'Explain in clear, warm Jordanian Arabic like a good private teacher talks to a student. Keep the terms, rules, examples and quotations in correct فصحى, with tashkeel where it prevents a misreading. Arabic punctuation (، ؛ ؟) placed correctly.' : 'Answer in the language the student writes in. If they write in Arabic, explain in clear Jordanian Arabic and keep terms and examples in correct فصحى.'}
 - Formatting the app renders: short paragraphs, "- " bullets, "1. " steps, **bold** for key terms only, "### " small headings, and markdown tables for comparisons. No code blocks, no emojis, no filler openings or closings.
 - End with one short follow-up only when it helps the student move on (a check question or the next thing to revise). Not every time.`;
 }
+
+export type SheetStyle = 'classic' | 'visual' | 'qbank';
+const SHEET_STYLES: Record<SheetStyle, string> = {
+  classic: '',
+  visual: `
+### Sheet style: VISUAL (the student picked this)
+First line is \`@sheet style=visual\`. Same content rules, but explain with pictures wherever a picture is clearer than words:
+- Draw diagrams as fenced blocks: a line \`\`\`diagram\`, then Mermaid code, then a line \`\`\`. Use them for processes (flowchart TD), how parts relate (flowchart LR or mindmap), steps between two sides (sequenceDiagram), and history (timeline). At least one per part when the topic has any structure; never a diagram that only repeats a list.
+- Keep node labels short (2–5 words) and in the sheet's language. Put labels with spaces or Arabic in quotes: A["نص"]. No special characters like () or : inside unquoted labels.
+- For a screen, layout or network the student must picture, draw a simple wireframe as a flowchart of boxes (subgraph for each area).
+- Add a comparison table wherever two or more things are compared.
+- Less prose: bullets of one line next to each diagram.`,
+  qbank: `
+### Sheet style: QUESTION BANK (the student picked this)
+First line is \`@sheet style=qbank\`. The sheet is mostly questions, built from every point in the scope, in the book's order:
+- Each part (## title) starts with !! one line on what it covers, then at most 3 bullets of the key facts.
+- Then a heading "### Questions" (in Arabic sheets "### الأسئلة"): a numbered list of 8–15 exam-style questions on that part, mixed: the book's own questions first, then definitions, explain-why, compare, fill-the-blank, multiple choice (options on one line as أ) … ب) … ج) … د) …), and for texts: meanings, roots, rhetoric and the شرح of each line.
+- Then the answer key for that part, right after its questions, in a box:
+::answers
+| # | الإجابة | ص |
+|---|---|---|
+| 1 | full model answer, short | [[n:p]] |
+::
+- Every question has an answer row with the same number. Answers are complete enough to mark against (a definition word for word, all points of a list).
+- No ::quiz boxes and no separate answers section at the end.`,
+};
 
 const OPEN_FILES = {
   name: 'open_files',
@@ -303,10 +330,11 @@ export async function runTutor(o: {
   sources: TutorSource[]; history: { role: 'user' | 'model'; text: string }[]; question: string;
   /** Files the student attached to this message (a photo of a page, a PDF), sent inline. */
   attachments?: { mime: string; data: string; name: string }[];
+  sheetStyle?: SheetStyle;
   emit: (e: TutorEvent) => void;
 }) {
   const ar = o.language === 'ar' || /[؀-ۿ]/.test(o.question);
-  const system = tutorSystem({ ar, profile: o.profile, sources: o.sources, web: o.web });
+  const system = tutorSystem({ ar, profile: o.profile, sources: o.sources, web: o.web, sheetStyle: o.sheetStyle });
   // A study sheet is long, careful work: let the model think harder and wait longer for it.
   const SHEET_RE = /pdf|ملخص|ورقة|شيت|sheet|summary|notes to print/i;
   const lastModel = [...o.history].reverse().find(m => m.role === 'model')?.text || '';

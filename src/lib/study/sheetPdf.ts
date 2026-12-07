@@ -15,6 +15,9 @@
 
 export const isSheet = (text: string) => /(^|\n)[^\S\n]*@sheet\b/.test(text);
 
+export type SheetStyle = 'classic' | 'visual' | 'qbank';
+export const sheetStyle = (text: string): SheetStyle => (/@sheet[^\n]*style\s*=\s*(visual|qbank)/i.exec(text)?.[1]?.toLowerCase() as SheetStyle) || 'classic';
+
 export type SheetInfo = { title: string; kicker: string; sections: string[] };
 
 export function sheetInfo(text: string): SheetInfo {
@@ -28,8 +31,9 @@ export function sheetInfo(text: string): SheetInfo {
 /** The sheet as plain chat markdown, without the box markers. */
 export function sheetAsChat(text: string): string {
   return body(text)
+    .replace(/^```(?:diagram|mermaid)[^\n]*\n[\s\S]*?^```\s*$/gm, '*(diagram in the PDF)*')
     .split('\n')
-    .map(l => l.replace(/^::\s*(example|trap|quiz|note|memo)\s*$/i, (_m, k) => `### ${BOX_LABEL[k.toLowerCase() as Box].en}`)
+    .map(l => l.replace(/^::\s*(example|trap|quiz|note|memo|answers)\s*$/i, (_m, k) => `### ${BOX_LABEL[k.toLowerCase() as Box].en}`)
       .replace(/^::\s*$/, '')
       .replace(/^!!\s*/, '**')
       .replace(/^##\s*(.*?)\s*\|.*$/, '## $1')
@@ -43,13 +47,14 @@ const body = (text: string) => { const t = text.replace(/\r/g, ''); const m = /(
 /** Any tutor answer as a printable sheet, titled with the question when it has no title of its own. */
 export const answerAsSheet = (text: string, title: string) => (isSheet(text) ? text : `@sheet\n${/^#\s/m.test(text) ? '' : `# ${title.replace(/\n/g, ' ').slice(0, 90)}\n`}${text}`);
 
-type Box = 'example' | 'trap' | 'quiz' | 'note' | 'memo';
+type Box = 'example' | 'trap' | 'quiz' | 'note' | 'memo' | 'answers';
 const BOX_LABEL: Record<Box, { en: string; ar: string }> = {
   example: { en: 'Worked example', ar: 'مثال محلول' },
   trap: { en: 'Watch out', ar: 'الفخاخ' },
   quiz: { en: 'Test yourself', ar: 'اختبر حالك' },
   note: { en: 'Note', ar: 'ملاحظة' },
   memo: { en: 'Memorize', ar: 'للحفظ' },
+  answers: { en: 'Answer key', ar: 'مفتاح الإجابات' },
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -73,7 +78,7 @@ function blocks(lines: string[], ar: boolean): string {
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim() || /^\s*([-*_]\s*){3,}$/.test(l)) { i++; continue; }
-    const box = /^::\s*(example|trap|quiz|note|memo)\s*$/i.exec(l);
+    const box = /^::\s*(example|trap|quiz|note|memo|answers)\s*$/i.exec(l);
     if (box) {
       const kind = box[1].toLowerCase() as Box;
       const inner: string[] = [];
@@ -81,6 +86,16 @@ function blocks(lines: string[], ar: boolean): string {
       while (i < lines.length && !/^::\s*$/.test(lines[i])) inner.push(lines[i++]);
       i++;
       out.push(`<div class="box ${kind}"><div class="bt">${ar ? BOX_LABEL[kind].ar : BOX_LABEL[kind].en}</div>${blocks(inner, ar)}</div>`);
+      continue;
+    }
+    if (/^\s*```/.test(l)) {
+      const lang = l.replace(/^\s*```/, '').trim().toLowerCase();
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
+      i++;
+      if (/^(diagram|mermaid)$/.test(lang)) out.push(`<figure class="diagram"><pre class="mermaid">${esc(code.join('\n'))}</pre></figure>`);
+      else out.push(`<pre class="code">${esc(code.join('\n'))}</pre>`);
       continue;
     }
     if (/^!!\s*/.test(l)) { out.push(`<div class="one">${inline(l.replace(/^!!\s*/, ''), ar)}</div>`); i++; continue; }
@@ -111,7 +126,7 @@ function blocks(lines: string[], ar: boolean): string {
     }
     if (/^\s*(\[\[[^\]]+\]\]\s*)+$/.test(l)) { i++; continue; }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(::|!!|#|\s*\||\s*([-•*]|\d+[.)])\s+)/.test(lines[i])) para.push(inline(lines[i++], ar));
+    while (i < lines.length && lines[i].trim() && !/^(::|!!|#|\s*```|\s*\||\s*([-•*]|\d+[.)])\s+)/.test(lines[i])) para.push(inline(lines[i++], ar));
     if (para.length) out.push(`<p>${para.join('<br>')}</p>`);
     else i++;
   }
@@ -138,6 +153,7 @@ export function sheetToHtml(text: string): string {
   }
   const long = parts.length >= 5 && src.length / Math.max(1, parts.length) > 1100;
   const num = (n: number) => (ar ? toArDigits(n) : String(n));
+  const style = sheetStyle(text);
 
   const cover = `<section class="cover${long ? ' full' : ''}">
   ${kicker ? `<div class="kick">${inline(kicker, ar)}</div>` : ''}
@@ -155,11 +171,32 @@ export function sheetToHtml(text: string): string {
 <title>${esc(title || 'Study sheet')}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap" rel="stylesheet">
-<style>${CSS}</style></head><body>
+<style>${CSS}</style></head><body class="st-${style}">
 ${cover}
 ${secs}
 <div class="foot">Shattib · شطّب</div>
 </body></html>`;
+}
+
+/** Draws each ```diagram block as an SVG (Mermaid, loaded only when a sheet has one). A diagram that will not parse is left out. */
+async function drawDiagrams(html: string): Promise<string> {
+  if (!html.includes('class="mermaid"')) return html;
+  try {
+    const { default: mermaid } = await import('mermaid');
+    mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict', fontFamily: 'IBM Plex Sans Arabic, sans-serif',
+      themeVariables: { primaryColor: '#f6ecec', primaryBorderColor: '#7a1f2b', lineColor: '#5d5862', secondaryColor: '#e8f2f1', tertiaryColor: '#fbf7ef', fontSize: '13px' } });
+    const unesc = (x: string) => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const parts = html.split(/<figure class="diagram"><pre class="mermaid">([\s\S]*?)<\/pre><\/figure>/);
+    let out = parts[0];
+    for (let k = 1; k < parts.length; k += 2) {
+      try {
+        const { svg } = await mermaid.render(`dg${Date.now().toString(36)}${k}`, unesc(parts[k]));
+        out += `<figure class="diagram">${svg}</figure>`;
+      } catch { /* bad diagram: skip it */ }
+      out += parts[k + 1];
+    }
+    return out;
+  } catch { return html.replace(/<figure class="diagram"><pre class="mermaid">[\s\S]*?<\/pre><\/figure>/g, ''); }
 }
 
 const CSS = `
@@ -213,14 +250,28 @@ ol>li{margin:4px 0}
 .pg{display:inline-block;font-size:8pt;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-inline-start:3px;line-height:1.5}
 b{font-weight:700}
 .foot{margin-top:18px;text-align:center;color:#b3aca3;font-size:8pt}
+.diagram{margin:8px 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;text-align:center;break-inside:avoid}
+.diagram svg{max-width:100%;height:auto;max-height:120mm}
+pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;white-space:pre-wrap;direction:ltr;text-align:left}
+.box.answers{border:1.5px solid var(--teal);background:#fff;padding:7px 9px}
+.box.answers .bt{color:var(--teal)}
+.box.answers table{margin:2px 0 0;font-size:9.4pt;break-inside:auto}
+.box.answers th{background:var(--teal)}
+.box.answers td.k{width:8mm;text-align:center;color:var(--teal)}
+.box.answers td:last-child{width:14mm;white-space:nowrap}
+.st-qbank ol>li{margin:5px 0;padding-inline-start:2px}
+.st-qbank ol>li::marker{font-weight:700;color:var(--wine)}
+.st-qbank h3{margin-top:12px}
+.st-visual .sec p,.st-visual .sec li{font-size:10pt}
+.st-visual .diagram{border-color:#e8dcdc;background:#fffdfb}
 `;
 
 /** Opens the print dialog for the sheet, where "Save as PDF" gives the file. */
 export async function printSheet(text: string): Promise<void> {
-  const html = sheetToHtml(text);
+  const html = await drawDiagrams(sheetToHtml(text));
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none';
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
   doc.open(); doc.write(html); doc.close();
@@ -234,8 +285,9 @@ export async function printSheet(text: string): Promise<void> {
 }
 
 /** Opens the sheet in a new tab, for a look before printing. */
-export function previewSheet(text: string) {
-  const url = URL.createObjectURL(new Blob([sheetToHtml(text)], { type: 'text/html' }));
-  window.open(url, '_blank', 'noopener');
+export async function previewSheet(text: string) {
+  const tab = window.open('', '_blank');
+  const url = URL.createObjectURL(new Blob([await drawDiagrams(sheetToHtml(text))], { type: 'text/html' }));
+  if (tab) tab.location.href = url; else window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }

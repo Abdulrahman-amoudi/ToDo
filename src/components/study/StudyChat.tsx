@@ -4,7 +4,8 @@ import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Chec
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
-import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet } from '@/lib/study/sheetPdf';
+import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle } from '@/lib/study/sheetPdf';
+import type { SheetStyle } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
@@ -70,6 +71,13 @@ const MODELS = [
 const keyTail = (k: string) => k.slice(-6);
 
 /** A tutor over the student's documents: reads the real PDFs, explains beyond them, searches the web when needed. */
+const STYLE_KEY = 'vt_sheet_style';
+const STYLES: { id: SheetStyle; en: string; ar: string; dEn: string; dAr: string }[] = [
+  { id: 'classic', en: 'Classic', ar: 'عادي', dEn: 'Explanation, tables and boxes', dAr: 'شرح وجداول وصناديق' },
+  { id: 'visual', en: 'Visual', ar: 'مرسوم', dEn: 'Diagrams, flowcharts and wireframes', dAr: 'رسومات ومخططات' },
+  { id: 'qbank', en: 'Question bank', ar: 'بنك أسئلة', dEn: 'Questions per topic + answer table', dAr: 'أسئلة لكل درس + جدول إجابات' },
+];
+
 export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenSource, pending, compact }: Props) {
   const { locale } = useLanguage();
   const isAr = locale === 'ar';
@@ -92,6 +100,14 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const [attach, setAttach] = useState<Attach[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(-1);
+  const [pdfStyle, setPdfStyle] = useState<SheetStyle>(() => store.get<SheetStyle>(STYLE_KEY, 'classic'));
+  const styleRef = useRef(pdfStyle);
+  const pickStyle = (v: SheetStyle) => { setPdfStyle(v); styleRef.current = v; store.set(STYLE_KEY, v); };
+  const remakeAs = (v: SheetStyle) => {
+    pickStyle(v);
+    const st = STYLES.find(x => x.id === v)!;
+    ask(L(`Remake the same sheet (same scope) in the ${st.en} style.`, `اعمل نفس الورقة (نفس المحتوى) بشكل ${st.ar}.`));
+  };
   const [viewer, setViewer] = useState<Thumb | null>(null);
 
   const [refs, setRefs] = useState<TutorRef[] | null>(null);
@@ -198,7 +214,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
     try {
       const res = await fetch('/api/study/tutor', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ apiKey: key, model: model || undefined, language: locale, profile, web, sources, history, question, attachments: files.length ? files : undefined }),
+        body: JSON.stringify({ apiKey: key, model: model || undefined, language: locale, profile, web, sources, history, question, sheetStyle: styleRef.current, attachments: files.length ? files : undefined }),
       });
       if (!res.body) throw new Error(`Request failed (${res.status})`);
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
@@ -314,6 +330,12 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                     <span className={`ch-radio ${m.id === model ? 'is-on' : ''}`} /> {L(m.en, m.ar)}
                   </button>
                 ))}
+                <p className="ch-menu-h">{L('PDF style', 'شكل الـ PDF')}</p>
+                {STYLES.map(st => (
+                  <button key={st.id} type="button" role="menuitemradio" aria-checked={pdfStyle === st.id} onClick={() => pickStyle(st.id)}>
+                    <span className={`ch-radio ${pdfStyle === st.id ? 'is-on' : ''}`} /><span className="ch-menu-t">{L(st.en, st.ar)}<small className="ch-menu-d">{L(st.dEn, st.dAr)}</small></span>
+                  </button>
+                ))}
                 <div className="ch-menu-sep" />
                 <button type="button" onClick={() => { setShowProfile(v => !v); setMenu(''); }}><UserRound size={14} /> {L('About me (what the tutor knows)', 'عنّي (شو بيعرف المدرّس)')}</button>
               </div>
@@ -351,7 +373,8 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
                 {m.text && (isSheet(m.text)
-                  ? <SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />} />
+                  ? <><SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />} />
+                  {!(busy && i === messages.length - 1) && <div className="ch-remake"><span>{L('Make it:', 'اعملها:')}</span>{STYLES.filter(st => st.id !== sheetStyle(m.text)).map(st => <button key={st.id} type="button" disabled={busy} onClick={() => remakeAs(st.id)}>{L(st.en, st.ar)}</button>)}</div>}</>
                   : <Answer text={m.text} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />)}
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">

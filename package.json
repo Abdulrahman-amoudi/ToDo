@@ -37,6 +37,7 @@
     "animejs": "^3.2.2",
     "framer-motion": "^13.1.1",
     "lucide-react": "^1.33.0",
+    "mermaid": "^11.17.2",
     "next": "16.3.2",
     "next-pwa": "^5.6.0",
     "pdf-parse": "^2.4.5",
