@@ -121,6 +121,7 @@ export function installDemoBackend() {
       ] } });
     }
     if (!url.startsWith('/api/data')) {
+      if (url.startsWith('/api/study/sketch')) return realFetch(input, init);
       if (url.startsWith('/api/')) return json({ demo: true });
       return realFetch(input, init);
     }

@@ -198,6 +198,13 @@ const SHEET_STYLES: Record<SheetStyle, string> = {
   sketch: `
 ### Sheet template: SKETCH NOTES (the student picked this)
 First line is \`@sheet style=sketch\`. Same content rules, but explain the way a teacher sketches on the board: the app draws every diagram in a hand-drawn look, so use them freely wherever a sketch is clearer than words (a sentence split into its parts as boxes with arrows to what each part does, a rule as a decision path, a before/after, a comparison side by side):
+- DRAWINGS are the heart of this template: for every part, add at least one hand-drawn line drawing of the real thing being explained (a router and its ports, the heart and its chambers, the scene a verse describes, a camel in the desert, a student studying…). Write it as:
+::sketch
+<one sentence describing exactly what to draw and from which angle, in English>
+- <label 1 in the sheet's language>
+- <label 2>
+::
+  The app draws it in ink and numbers the parts with the labels you list (2–6 labels, in the order they should be numbered). Describe concrete, drawable things, never abstract ideas.
 - Draw diagrams as fenced blocks: a line \`\`\`diagram\`, then Mermaid code, then a line \`\`\`. Use them for processes (flowchart TD), how parts relate (flowchart LR or mindmap), steps between two sides (sequenceDiagram), and history (timeline). At least one per part when the topic has any structure; never a diagram that only repeats a list.
 - The page is narrow (A4), so diagrams must stay readable when printed: at most 4 boxes side by side on any level. A tree with more branches grows sideways instead: \`flowchart RL\` in Arabic sheets (root on the right), \`flowchart LR\` in English ones or is split into two diagrams. At most about 12 boxes per diagram.
 - Keep node labels short (2–5 words) and in the sheet's language. Put labels with spaces or Arabic in quotes: A["نص"]. No special characters like () or : inside unquoted labels.

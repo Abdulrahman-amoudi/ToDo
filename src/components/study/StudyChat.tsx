@@ -4,7 +4,7 @@ import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Chec
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
-import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle } from '@/lib/study/sheetPdf';
+import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle, setSheetKey } from '@/lib/study/sheetPdf';
 import type { SheetStyle } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
@@ -85,6 +85,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
   const isAr = locale === 'ar';
   const L = (en: string, ar: string) => (isAr ? ar : en);
   const version = notes.map(n => `${n.relativePath}@${(n as ObsidianNoteSummary).lastModifiedMs || 0}`).join('|');
+  useEffect(() => { setSheetKey((apiKey || '').trim() || aiSettings().apiKey); }, [apiKey]);
   const idxKey = `vt_chatidx_${scopeKey}`;
   const [chatId, setChatId] = useState('main');
   const [chats, setChats] = useState<ChatMeta[]>([]);
@@ -488,6 +489,7 @@ function SheetCard({ text, writing, isAr, render }: { text: string; writing: boo
   const info = useMemo(() => sheetInfo(text), [text]);
   const [open, setOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [prog, setProg] = useState('');
   return (
     <div className="ch-sheet" dir="auto">
       <div className="ch-sheet-top">
@@ -499,8 +501,8 @@ function SheetCard({ text, writing, isAr, render }: { text: string; writing: boo
       </div>
       {info.sections.length > 0 && <ol className="ch-sheet-toc">{info.sections.map((s, i) => <li key={i}>{s}</li>)}</ol>}
       <div className="ch-sheet-actions">
-        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text); } finally { setPrinting(false); } }}>
-          {printing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {L('Save as PDF', 'حفظ PDF')}
+        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text, undefined, (d, t) => setProg(`${d}/${t}`)); } finally { setPrinting(false); setProg(""); } }}>
+          {printing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {printing && prog ? L(`Drawing ${prog}…`, `عم يرسم ${prog}…`) : L('Save as PDF', 'حفظ PDF')}
         </button>
         <button type="button" disabled={writing} onClick={() => previewSheet(text)}><Eye size={14} /> {L('Preview', 'معاينة')}</button>
         <button type="button" onClick={() => setOpen(v => !v)}>{open ? L('Hide text', 'خبّي النص') : L('Read here', 'اقرأ هون')}</button>

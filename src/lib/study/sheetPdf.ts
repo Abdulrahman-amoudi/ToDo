@@ -37,6 +37,7 @@ export function sheetInfo(text: string): SheetInfo {
 export function sheetAsChat(text: string): string {
   return body(text)
     .replace(/^```(?:diagram|mermaid)[^\n]*\n[\s\S]*?^```\s*$/gm, '*(diagram in the PDF)*')
+    .replace(/^::\s*sketch\s*\n([^\n]*)[\s\S]*?^::\s*$/gm, (_m, d) => `*(drawing in the PDF: ${d.trim()})*`)
     .split('\n')
     .map(l => l.replace(/^::\s*(example|trap|quiz|note|memo|answers)\s*$/i, (_m, k) => `### ${BOX_LABEL[k.toLowerCase() as Box].en}`)
       .replace(/^::\s*$/, '')
@@ -83,6 +84,16 @@ function blocks(lines: string[], ar: boolean): string {
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim() || /^\s*([-*_]\s*){3,}$/.test(l)) { i++; continue; }
+    if (/^::\s*sketch\s*$/i.test(l)) {
+      const inner: string[] = [];
+      i++;
+      while (i < lines.length && !/^::\s*$/.test(lines[i])) inner.push(lines[i++]);
+      i++;
+      const labels = inner.filter(x => /^\s*([-•*]|\d+[.):])\s+/.test(x)).map(x => x.replace(/^\s*([-•*]|\d+[.):])\s+/, '').replace(/^\d+\s*[:.)-]\s*/, '').trim());
+      const subject = inner.filter(x => x.trim() && !/^\s*([-•*]|\d+[.):])\s+/.test(x)).join(' ').trim();
+      if (subject) out.push(`<figure class="sketch-fig" data-subject="${esc(subject).replace(/"/g, '&quot;')}" data-labels="${esc(JSON.stringify(labels)).replace(/"/g, '&quot;')}"><div class="sk-art"></div>${labels.length ? `<figcaption><ol>${labels.map(x => `<li>${inline(x, ar)}</li>`).join('')}</ol></figcaption>` : ''}</figure>`);
+      continue;
+    }
     const box = /^::\s*(example|trap|quiz|note|memo|answers)\s*$/i.exec(l);
     if (box) {
       const kind = box[1].toLowerCase() as Box;
@@ -220,6 +231,53 @@ ${style === 'cheat' ? `<div class="cols">${secs}</div>` : secs}
 </body></html>`;
 }
 
+let sheetKey = '';
+/** The Gemini key used to draw sketches when a sheet is printed. */
+export const setSheetKey = (k?: string) => { if (k) sheetKey = k.trim(); };
+const sketchCache = new Map<string, string>();
+const hash = (x: string) => { let h = 5381; for (let k = 0; k < x.length; k++) h = ((h << 5) + h + x.charCodeAt(k)) | 0; return (h >>> 0).toString(36); };
+
+/** A PNG from the image model, shrunk to a small JPEG so it can be kept on this device. */
+async function shrink(mime: string, data: string): Promise<string> {
+  const src = `data:${mime};base64,${data}`;
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const k = Math.min(1, 900 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  } catch { return src; }
+}
+
+/** Fills each ::sketch figure with a hand-drawn line drawing (drawn once, then kept on this device). */
+async function drawSketches(html: string, onProgress?: (done: number, total: number) => void): Promise<string> {
+  const re = /<figure class="sketch-fig" data-subject="([^"]*)" data-labels="([^"]*)"><div class="sk-art"><\/div>/g;
+  const found = [...html.matchAll(re)];
+  if (!found.length) return html;
+  const ar = /<html lang="ar"/.test(html);
+  const unesc = (x: string) => x.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  let done = 0;
+  const art = await Promise.all(found.map(async m => {
+    const subject = unesc(m[1]);
+    let labels: string[] = []; try { labels = JSON.parse(unesc(m[2])); } catch { /* none */ }
+    const id = `vt_sketch_${hash(subject + labels.join('|'))}`;
+    let out = sketchCache.get(id) || (() => { try { return localStorage.getItem(id) || ''; } catch { return ''; } })();
+    if (!out && sheetKey) {
+      try {
+        const r = await fetch('/api/study/sketch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey: sheetKey, subject, labels, ar }) });
+        const j = await r.json();
+        if (j.kind === 'image') out = `<img src="${await shrink(j.mime, j.data)}" alt="">`;
+        else if (j.kind === 'svg') out = j.svg;
+        if (out) { sketchCache.set(id, out); try { localStorage.setItem(id, out); } catch { /* full */ } }
+      } catch { /* leave empty */ }
+    }
+    onProgress?.(++done, found.length);
+    return out;
+  }));
+  let k = 0;
+  return html.replace(re, (whole) => { const a = art[k++]; return a ? whole.replace('<div class="sk-art"></div>', `<div class="sk-art">${a}</div>`) : '<figure class="sketch-fig is-empty"><div class="sk-art"></div>'; });
+}
+
 /** Draws each ```diagram block as an SVG (Mermaid, loaded only when a sheet has one). A diagram that will not parse is left out. */
 /** The sheet fonts, loaded into the app page too so Mermaid measures labels with the font they print in. */
 async function loadSheetFonts() {
@@ -329,6 +387,12 @@ pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;whit
 .st-qbank ol>li{margin:5px 0;padding-inline-start:2px}
 .st-qbank ol>li::marker{font-weight:700;color:var(--wine)}
 .st-qbank h3{margin-top:12px}
+.sketch-fig{margin:8px 0 10px;break-inside:avoid;display:flex;gap:12px;align-items:center}
+.sketch-fig .sk-art{flex:1;min-width:0;text-align:center}
+.sketch-fig .sk-art img,.sketch-fig .sk-art svg{max-width:100%;max-height:85mm;height:auto;mix-blend-mode:multiply}
+.sketch-fig figcaption{flex:0 0 34%;font-size:9.5pt}
+.sketch-fig figcaption ol{margin:0;padding-inline-start:18px}
+.sketch-fig.is-empty{display:none}
 .st-sketch .sec p,.st-sketch .sec li{font-size:10.4pt}
 .st-sketch .diagram{border:0;background:transparent;padding:4px 0}
 .st-sketch .box{border-radius:10px 4px 12px 6px}
@@ -366,8 +430,8 @@ pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;whit
 `;
 
 /** Opens the print dialog for the sheet, where "Save as PDF" gives the file. */
-export async function printSheet(text: string, tpl?: TemplateId): Promise<void> {
-  const html = await drawDiagrams(sheetToHtml(text, tpl), tpl || tplFor(text));
+export async function printSheet(text: string, tpl?: TemplateId, onProgress?: (done: number, total: number) => void): Promise<void> {
+  const html = await drawSketches(await drawDiagrams(sheetToHtml(text, tpl), tpl || tplFor(text)), onProgress);
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none';
@@ -386,7 +450,7 @@ export async function printSheet(text: string, tpl?: TemplateId): Promise<void> 
 /** Opens the sheet in a new tab, for a look before printing. */
 export async function previewSheet(text: string, tpl?: TemplateId) {
   const tab = window.open('', '_blank');
-  const url = URL.createObjectURL(new Blob([await drawDiagrams(sheetToHtml(text, tpl), tpl || tplFor(text))], { type: 'text/html' }));
+  const url = URL.createObjectURL(new Blob([await drawSketches(await drawDiagrams(sheetToHtml(text, tpl), tpl || tplFor(text)))], { type: 'text/html' }));
   if (tab) tab.location.href = url; else window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
