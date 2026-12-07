@@ -4,7 +4,7 @@ import { ArrowUp, Loader2, FileText, Globe, UserRound, Square, ChevronDown, Chec
 import type { ObsidianNoteSummary, ParsedObsidianNote } from '@/types/obsidian';
 import { useLanguage } from '@/lib/i18n/useLanguage';
 import { aiSettings } from '@/lib/study/source';
-import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle } from '@/lib/study/sheetPdf';
+import { isSheet, sheetInfo, sheetAsChat, printSheet, previewSheet, answerAsSheet, sheetStyle, TEMPLATES, type TemplateId } from '@/lib/study/sheetPdf';
 import type { SheetStyle } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
@@ -72,6 +72,7 @@ const keyTail = (k: string) => k.slice(-6);
 
 /** A tutor over the student's documents: reads the real PDFs, explains beyond them, searches the web when needed. */
 const STYLE_KEY = 'vt_sheet_style';
+const TPL_KEY = 'vt_sheet_tpl';
 const STYLES: { id: SheetStyle; en: string; ar: string; dEn: string; dAr: string }[] = [
   { id: 'classic', en: 'Classic', ar: 'عادي', dEn: 'Explanation, tables and boxes', dAr: 'شرح وجداول وصناديق' },
   { id: 'visual', en: 'Visual', ar: 'مرسوم', dEn: 'Diagrams, flowcharts and wireframes', dAr: 'رسومات ومخططات' },
@@ -386,8 +387,8 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
                     {!m.error && <button type="button" onClick={() => copyText(i, m.text)}>{copied === i ? <Check size={13} /> : <Copy size={13} />} {copied === i ? L('Copied', 'انسخ') : L('Copy', 'نسخ')}</button>}
                     {messages[i - 1]?.role === 'user' && <button type="button" onClick={() => retry(i)} disabled={busy}><RefreshCw size={13} /> {L('Retry', 'أعد')}</button>}
                     {!m.error && !isSheet(m.text) && m.text.length > 300 && <>
-                      <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Download size={13} /> PDF</button>
-                      <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
+                      <button type="button" onClick={() => printSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel), store.get<TemplateId>(TPL_KEY, 'classic'))}><Download size={13} /> PDF</button>
+                      <button type="button" onClick={() => previewSheet(answerAsSheet(m.text, messages[i - 1]?.text || scopeLabel), store.get<TemplateId>(TPL_KEY, 'classic'))}><Eye size={13} /> {L('Preview', 'معاينة')}</button>
                     </>}
                   </div>
                 )}
@@ -492,6 +493,8 @@ function SheetCard({ text, writing, isAr, render }: { text: string; writing: boo
   const info = useMemo(() => sheetInfo(text), [text]);
   const [open, setOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [tpl, setTpl] = useState<TemplateId>(() => store.get<TemplateId>(TPL_KEY, 'classic'));
+  const pick = (id: TemplateId) => { setTpl(id); store.set(TPL_KEY, id); };
   return (
     <div className="ch-sheet" dir="auto">
       <div className="ch-sheet-top">
@@ -503,11 +506,19 @@ function SheetCard({ text, writing, isAr, render }: { text: string; writing: boo
       </div>
       {info.sections.length > 0 && <ol className="ch-sheet-toc">{info.sections.map((s, i) => <li key={i}>{s}</li>)}</ol>}
       <div className="ch-sheet-actions">
-        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text); } finally { setPrinting(false); } }}>
+        <button type="button" className="ch-sheet-main" disabled={writing || printing} onClick={async () => { setPrinting(true); try { await printSheet(text, tpl); } finally { setPrinting(false); } }}>
           {printing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {L('Save as PDF', 'حفظ PDF')}
         </button>
-        <button type="button" disabled={writing} onClick={() => previewSheet(text)}><Eye size={14} /> {L('Preview', 'معاينة')}</button>
+        <button type="button" disabled={writing} onClick={() => previewSheet(text, tpl)}><Eye size={14} /> {L('Preview', 'معاينة')}</button>
         <button type="button" onClick={() => setOpen(v => !v)}>{open ? L('Hide text', 'خبّي النص') : L('Read here', 'اقرأ هون')}</button>
+      </div>
+      <div className="ch-tpls" role="radiogroup" aria-label={L('Template', 'التصميم')}>
+        <span>{L('Template', 'التصميم')}</span>
+        {TEMPLATES.map(t => (
+          <button key={t.id} type="button" role="radio" aria-checked={tpl === t.id} className={tpl === t.id ? 'is-on' : ''} onClick={() => pick(t.id)} title={L(t.en, t.ar)}>
+            <i style={{ background: `linear-gradient(135deg, ${t.c[0]} 50%, ${t.c[2]} 50%)` }} />{L(t.en, t.ar)}
+          </button>
+        ))}
       </div>
       {open && render(sheetAsChat(text))}
     </div>

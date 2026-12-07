@@ -197,7 +197,7 @@ const SHEET_STYLES: Record<SheetStyle, string> = {
   classic: '',
   visual: `
 ### Sheet style: VISUAL (the student picked this)
-First line is \`@sheet style=visual\`. Same content rules, but explain with pictures wherever a picture is clearer than words:
+First line is \`@sheet style=visual\`. Same content rules, but explain the way a teacher sketches on the board: the app draws every diagram in a hand-drawn look, so use them freely wherever a sketch is clearer than words (a sentence split into its parts as boxes with arrows to what each part does, a rule as a decision path, a before/after, a comparison side by side):
 - Draw diagrams as fenced blocks: a line \`\`\`diagram\`, then Mermaid code, then a line \`\`\`. Use them for processes (flowchart TD), how parts relate (flowchart LR or mindmap), steps between two sides (sequenceDiagram), and history (timeline). At least one per part when the topic has any structure; never a diagram that only repeats a list.
 - The page is narrow (A4), so diagrams must stay readable when printed: at most 4 boxes side by side on any level. A tree with more branches grows sideways instead: \`flowchart RL\` in Arabic sheets (root on the right), \`flowchart LR\` in English ones or is split into two diagrams. At most about 12 boxes per diagram.
 - Keep node labels short (2–5 words) and in the sheet's language. Put labels with spaces or Arabic in quotes: A["نص"]. No special characters like () or : inside unquoted labels.

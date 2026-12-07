@@ -133,9 +133,44 @@ function blocks(lines: string[], ar: boolean): string {
   return out.join('\n');
 }
 
+const FONTS_URL = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@500;700&family=Reem+Kufi+Ink&family=Kalam:wght@400;700&display=swap';
+
 const toArDigits = (n: number) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
-export function sheetToHtml(text: string): string {
+export type TemplateId = 'classic' | 'ocean' | 'forest' | 'sunset' | 'notebook' | 'ink';
+type Tpl = {
+  id: TemplateId; en: string; ar: string;
+  /** accent, accent tint, second colour, its tint, soft paper, rule lines, ink */
+  c: [string, string, string, string, string, string, string];
+  font: string; head: 'band' | 'bar' | 'line'; sketch?: boolean;
+};
+export const TEMPLATES: Tpl[] = [
+  { id: 'classic', en: 'Classic', ar: 'كلاسيك', c: ['#7a1f2b', '#f6ecec', '#0f5c5c', '#e8f2f1', '#fbf7ef', '#ddd5c8', '#1d1b20'], font: 'plex', head: 'band' },
+  { id: 'ocean', en: 'Ocean', ar: 'بحري', c: ['#1d4e89', '#e9f0fa', '#0e7c86', '#e4f4f5', '#f4f8fc', '#d3deea', '#14202e'], font: 'plex', head: 'bar' },
+  { id: 'forest', en: 'Forest', ar: 'أخضر', c: ['#2d6a4f', '#e8f3ec', '#b7791f', '#fbf3e2', '#f7faf6', '#d6e2d9', '#18261f'], font: 'plex', head: 'line' },
+  { id: 'sunset', en: 'Sunset', ar: 'غروب', c: ['#c2410c', '#fdeee6', '#6d28d9', '#f1ebfd', '#fff8f3', '#f0d9cc', '#25180f'], font: 'plex', head: 'bar' },
+  { id: 'notebook', en: 'Notebook', ar: 'دفتر', c: ['#2b4c9c', '#eaf0fb', '#b4234a', '#fbe9ee', '#fffef6', '#cfd8ea', '#1a1f33'], font: 'hand', head: 'line', sketch: true },
+  { id: 'ink', en: 'Ink saver', ar: 'توفير حبر', c: ['#111111', '#ffffff', '#444444', '#ffffff', '#ffffff', '#bbbbbb', '#111111'], font: 'plex', head: 'line' },
+];
+const tplOf = (id?: string) => TEMPLATES.find(t => t.id === id) || TEMPLATES[0];
+
+function tplCss(t: Tpl): string {
+  const [a, a2, b, b2, paper, line, ink] = t.c;
+  const fonts = t.font === 'hand'
+    ? `body{font-family:'Noto Naskh Arabic','Kalam',serif;font-size:10.8pt}h1,h2,.head h2,h3{font-family:'Reem Kufi Ink','Kalam','Noto Naskh Arabic',serif}`
+    : '';
+  const head = t.head === 'bar'
+    ? `.head{background:${a};border:0;border-radius:6px;padding:6px 10px}.head h2,.head .meta{color:#fff}.head .n{background:#fff;color:${a}}`
+    : t.head === 'line'
+      ? `.head{border-bottom:1.5px solid ${a}}.head .n{background:transparent;color:${a};border:1.5px solid ${a}}`
+      : '';
+  const ruled = t.id === 'notebook' ? `body{background-image:repeating-linear-gradient(transparent 0 23px,#e4e9f5 23px 24px)}` : '';
+  const ink2 = t.id === 'ink' ? `th{background:#fff!important;color:#111!important;border-bottom:1.5px solid #111}.box{border:1px solid #999!important}.one{background:#fff;border-inline-start-color:#111}` : '';
+  return `:root{--ink:${ink};--wine:${a};--wine2:${a2};--teal:${b};--teal2:${b2};--sand:${paper};--line:${line}}${fonts}${head}${ruled}${ink2}`;
+}
+
+export function sheetToHtml(text: string, tplId?: TemplateId): string {
+  const tpl = tplOf(tplId);
   const src = body(text);
   const ar = (src.match(/[؀-ۿ]/g) || []).length > src.length * 0.2;
   const lines = src.split('\n');
@@ -170,8 +205,8 @@ export function sheetToHtml(text: string): string {
   return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
 <title>${esc(title || 'Study sheet')}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap" rel="stylesheet">
-<style>${CSS}</style></head><body class="st-${style}">
+<link href="${FONTS_URL}" rel="stylesheet">
+<style>${CSS}${tplCss(tpl)}</style></head><body class="st-${style} tpl-${tpl.id}${style === 'visual' || tpl.sketch ? ' sketch' : ''}">
 ${cover}
 ${secs}
 <div class="foot">Shattib · شطّب</div>
@@ -179,14 +214,32 @@ ${secs}
 }
 
 /** Draws each ```diagram block as an SVG (Mermaid, loaded only when a sheet has one). A diagram that will not parse is left out. */
-async function drawDiagrams(html: string): Promise<string> {
-  if (!html.includes('class="mermaid"')) return html;
+/** The sheet fonts, loaded into the app page too so Mermaid measures labels with the font they print in. */
+async function loadSheetFonts() {
+  if (!document.querySelector('link[data-sheet-fonts]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTS_URL; l.dataset.sheetFonts = '1'; document.head.appendChild(l);
+  }
   try {
+    await Promise.race([Promise.all(['500 16px "IBM Plex Sans Arabic"', '500 16px "Noto Naskh Arabic"', '16px "Kalam"'].map(f => document.fonts.load(f, 'أبجد abc'))), new Promise(r => setTimeout(r, 3500))]);
+  } catch { /* fall back to system fonts */ }
+}
+
+async function drawDiagrams(html: string, tplId?: TemplateId): Promise<string> {
+  if (!html.includes('class="mermaid"')) return html;
+  const t = tplOf(tplId);
+  const [a, a2, , b2, paper, , ink] = t.c;
+  const sketch = /class="[^"]*\bsketch\b/.test(html);
+  try {
+    await loadSheetFonts();
     const { default: mermaid } = await import('mermaid');
-    mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict', fontFamily: 'IBM Plex Sans Arabic, sans-serif',
-      themeVariables: { primaryColor: '#f6ecec', primaryBorderColor: '#7a1f2b', primaryTextColor: '#1d1b20', lineColor: '#7a6f66', secondaryColor: '#e8f2f1', tertiaryColor: '#fbf7ef', fontSize: '17px' },
-      flowchart: { useMaxWidth: true, nodeSpacing: 16, rankSpacing: 30, padding: 8, wrappingWidth: 150, htmlLabels: true },
-      mindmap: { useMaxWidth: true, padding: 8 } });
+    mermaid.initialize({ startOnLoad: false, theme: 'base', securityLevel: 'strict', look: sketch ? 'handDrawn' : 'classic', handDrawnSeed: 7,
+      fontFamily: t.font === 'hand' ? 'Kalam, "Noto Naskh Arabic", sans-serif' : '"IBM Plex Sans Arabic", sans-serif',
+      themeVariables: { primaryColor: t.id === 'ink' ? '#ffffff' : a2, primaryBorderColor: a, primaryTextColor: ink, textColor: ink, lineColor: a,
+        secondaryColor: b2, tertiaryColor: paper, mainBkg: t.id === 'ink' ? '#ffffff' : a2, nodeBorder: a, clusterBkg: paper, clusterBorder: a,
+        actorBkg: a2, actorBorder: a, actorTextColor: ink, signalColor: ink, signalTextColor: ink, noteBkgColor: paper, noteBorderColor: a,
+        fontSize: '17px' },
+      flowchart: { useMaxWidth: true, nodeSpacing: 18, rankSpacing: 32, padding: 12, wrappingWidth: 160, htmlLabels: true },
+      mindmap: { useMaxWidth: true, padding: 10 } });
     const unesc = (x: string) => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const parts = html.split(/<figure class="diagram"><pre class="mermaid">([\s\S]*?)<\/pre><\/figure>/);
     let out = parts[0];
@@ -255,6 +308,10 @@ b{font-weight:700}
 .diagram{margin:8px 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;text-align:center;break-inside:avoid}
 .diagram svg{max-width:100%;height:auto;max-height:235mm}
 .diagram svg .nodeLabel,.diagram svg .label{font-weight:500}
+.diagram svg foreignObject{overflow:visible}
+.diagram svg foreignObject > div{display:flex!important;align-items:center;justify-content:center;width:100%;height:100%;text-align:center;line-height:1.35!important;white-space:normal!important}
+.diagram svg .nodeLabel p{margin:0}
+.sketch .diagram{background:#fff;border-style:dashed}
 pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;white-space:pre-wrap;direction:ltr;text-align:left}
 .box.answers{border:1.5px solid var(--teal);background:#fff;padding:7px 9px}
 .box.answers .bt{color:var(--teal)}
@@ -270,8 +327,8 @@ pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;whit
 `;
 
 /** Opens the print dialog for the sheet, where "Save as PDF" gives the file. */
-export async function printSheet(text: string): Promise<void> {
-  const html = await drawDiagrams(sheetToHtml(text));
+export async function printSheet(text: string, tpl?: TemplateId): Promise<void> {
+  const html = await drawDiagrams(sheetToHtml(text, tpl), tpl);
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none';
@@ -288,9 +345,9 @@ export async function printSheet(text: string): Promise<void> {
 }
 
 /** Opens the sheet in a new tab, for a look before printing. */
-export async function previewSheet(text: string) {
+export async function previewSheet(text: string, tpl?: TemplateId) {
   const tab = window.open('', '_blank');
-  const url = URL.createObjectURL(new Blob([await drawDiagrams(sheetToHtml(text))], { type: 'text/html' }));
+  const url = URL.createObjectURL(new Blob([await drawDiagrams(sheetToHtml(text, tpl), tpl)], { type: 'text/html' }));
   if (tab) tab.location.href = url; else window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
