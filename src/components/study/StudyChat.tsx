@@ -9,7 +9,8 @@ import type { SheetStyle } from '@/lib/study/sheetPdf';
 import { loadTutorSources, type TutorRef } from '@/lib/study/chatSources';
 
 type WebSrc = { n: number; title: string; url: string };
-type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[]; files?: string[]; thumbs?: Thumb[] };
+type Msg = { role: 'user' | 'ai'; text: string; error?: boolean; web?: WebSrc[]; notes?: string[]; files?: string[]; thumbs?: Thumb[]; videos?: Yt[] };
+type Yt = { id: string; title: string; channel: string; duration: string; views: string; published: string };
 type Thumb = { name: string; src?: string; pdf?: boolean };
 type Attach = { mime: string; data: string; name: string; thumb?: string };
 
@@ -228,6 +229,7 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
           else if (e.t === 'text') { answer.text += e.v; show(); }
           else if (e.t === 'reset') { answer = { role: 'ai', text: '', notes: answer.notes }; show(); }
           else if (e.t === 'web') { answer.web = [...(answer.web || []), ...e.sources]; show(); }
+          else if (e.t === 'videos') { const have = new Set((answer.videos || []).map(v => v.id)); answer.videos = [...(answer.videos || []), ...e.items.filter((v: Yt) => !have.has(v.id))].slice(-60); show(); }
           else if (e.t === 'note') { answer.notes = [...(answer.notes || []), e.v]; show(); }
           else if (e.t === 'file') store.set(`vt_gfile_${e.path}`, { uri: e.uri, exp: e.exp, k: keyTail(key) });
           else if (e.t === 'error') { answer = { role: 'ai', text: answer.text ? `${answer.text}\n\n${e.message}` : e.message, error: !answer.text }; show(); }
@@ -371,8 +373,8 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
               <>
                 {m.notes?.map((n, ni) => <p key={ni} className="ch-note" dir="auto">{n}</p>)}
                 {m.text && (isSheet(m.text)
-                  ? <><SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />} /></>
-                  : <Answer text={m.text} multi={multi} refs={active} web={m.web || []} onCite={openCite} isAr={isAr} />)}
+                  ? <><SheetCard text={m.text} writing={busy && i === messages.length - 1} isAr={isAr} render={t => <Answer text={t} multi={multi} refs={active} web={m.web || []} videos={m.videos || []} onCite={openCite} isAr={isAr} />} /></>
+                  : <Answer text={m.text} multi={multi} refs={active} web={m.web || []} videos={m.videos || []} onCite={openCite} isAr={isAr} />)}
                 {!!m.web?.length && (
                   <div className="ch-web" dir="auto">
                     {m.web.map(w => <a key={w.n} href={w.url} target="_blank" rel="noreferrer"><b>w{w.n}</b>{w.title}</a>)}
@@ -436,15 +438,30 @@ export default function StudyChat({ scopeKey, scopeLabel, notes, apiKey, onOpenS
 }
 
 /** Renders an answer: paragraphs, lists, bold, headings, tables, page citations and web citations. */
-function Answer({ text, multi, refs, web, onCite, isAr }: { text: string; multi: boolean; refs: TutorRef[]; web: WebSrc[]; onCite: (src: number, page: number) => void; isAr: boolean }) {
+function YtCard({ id, at, v, isAr }: { id: string; at?: number; v?: Yt; isAr: boolean }) {
+  const t = at ? `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}` : '';
+  return (
+    <a className="ch-yt" href={`https://www.youtube.com/watch?v=${id}${at ? `&t=${at}s` : ''}`} target="_blank" rel="noreferrer">
+      <span className="ch-yt-img"><img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" loading="lazy" />{v?.duration && <i>{v.duration}</i>}</span>
+      <span className="ch-yt-txt">
+        <b dir="auto">{v?.title || 'YouTube'}</b>
+        <small dir="auto">{[v?.channel, v?.views].filter(Boolean).join(' · ')}</small>
+        {t && <em>{isAr ? `ابدأ من ${t}` : `Start at ${t}`}</em>}
+      </span>
+    </a>
+  );
+}
+
+function Answer({ text, multi, refs, web, videos = [], onCite, isAr }: { text: string; multi: boolean; refs: TutorRef[]; web: WebSrc[]; videos?: Yt[]; onCite: (src: number, page: number) => void; isAr: boolean }) {
   const blocks = useMemo(() => text.replace(/\r/g, '').split(/\n{2,}/), [text]);
   const inline = (s: string, key: string) => {
     const out: React.ReactNode[] = [];
-    const re = /\[\[w(\d+)\]\]|\[\[(?:(\d+)\s*[:·]\s*)?(\d+)\]\]|\*\*([^*]+)\*\*/g;
+    const re = /\[\[w(\d+)\]\]|\[\[(?:(\d+)\s*[:·]\s*)?(\d+)\]\]|\*\*([^*]+)\*\*|\[\[yt:([\w-]{6,})(?:@(\d+))?\]\]/g;
     let last = 0, m: RegExpExecArray | null, k = 0;
     while ((m = re.exec(s))) {
       if (m.index > last) out.push(s.slice(last, m.index));
-      if (m[4]) out.push(<strong key={`${key}b${k++}`}>{m[4]}</strong>);
+      if (m[5]) { const id = m[5]; out.push(<YtCard key={`${key}y${k++}`} id={id} at={m[6] ? Number(m[6]) : undefined} v={videos.find(x => x.id === id)} isAr={isAr} />); }
+      else if (m[4]) out.push(<strong key={`${key}b${k++}`}>{m[4]}</strong>);
       else if (m[1]) {
         const w = web.find(x => x.n === Number(m![1]));
         out.push(w

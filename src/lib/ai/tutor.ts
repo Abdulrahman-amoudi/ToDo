@@ -21,11 +21,58 @@ export type TutorEvent =
   | { t: 'text'; v: string }
   | { t: 'web'; sources: { n: number; title: string; url: string }[] }
   | { t: 'note'; v: string }
+  | { t: 'videos'; items: YtVideo[] }
   | { t: 'error'; message: string }
   | { t: 'reset' }
   | { t: 'done' };
 
 type Part = Record<string, any>;
+export type YtVideo = { id: string; title: string; channel: string; duration: string; views: string; published: string };
+
+/** YouTube's own search page, read without an API key: the first ~12 videos for a query. */
+export async function youtubeSearch(query: string, ar: boolean): Promise<YtVideo[]> {
+  const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=${ar ? 'ar' : 'en'}&gl=JO`, {
+    headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', 'accept-language': ar ? 'ar,en;q=0.8' : 'en' },
+  });
+  const html = await r.text();
+  const m = /var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/.exec(html);
+  if (!m) return [];
+  const out: YtVideo[] = [];
+  const walk = (x: any) => {
+    if (!x || typeof x !== 'object' || out.length >= 12) return;
+    if (x.videoRenderer?.videoId) {
+      const v = x.videoRenderer, txt = (o: any) => o?.simpleText || (o?.runs || []).map((r: any) => r.text).join('') || '';
+      out.push({ id: v.videoId, title: txt(v.title), channel: txt(v.ownerText || v.longBylineText), duration: txt(v.lengthText), views: txt(v.viewCountText), published: txt(v.publishedTimeText) });
+      return;
+    }
+    for (const k in x) walk(x[k]);
+  };
+  try { walk(JSON.parse(m[1])); } catch { /* layout changed */ }
+  return out;
+}
+
+/** Gemini watches a YouTube video (low resolution, to stay cheap) and reports what it covers, with times. */
+async function watchVideo(apiKey: string, id: string, check: string, ar: boolean): Promise<string> {
+  for (const model of ['gemini-3.5-flash-lite', 'gemini-3.6-flash']) {
+    try {
+      const r = await fetch(`${API}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [
+            { fileData: { fileUri: `https://www.youtube.com/watch?v=${id}`, mimeType: 'video/*' } },
+            { text: `A student wants to know: ${check}\nList what this video actually teaches, in order, each with its start time (m:ss). Say plainly if it is mainly a full explanation or mainly solving questions, which curriculum/generation it says it is for, and whether it covers what the student asked, fully or partly. Short bullets${ar ? ', in Arabic' : ''}.` },
+          ] }],
+          generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+        }),
+      });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const t = (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('').trim();
+      if (t) return t;
+    } catch { /* next */ }
+  }
+  return '';
+}
 type Content = { role: 'user' | 'model'; parts: Part[] };
 
 export const TUTOR_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
@@ -136,6 +183,14 @@ ${o.web ? `4. You have a web_search tool. Use it when the answer depends on the 
 7. When the student answers or writes something, check it for real. Say plainly what is wrong.
 8. Be honest about limits: if the files do not cover it and you are not sure, say so rather than make it up.
 
+## YouTube videos
+When the student asks for videos (فيديوهات، شرح على يوتيوب، مين أحسن أستاذ…):
+- Search with youtube_search, several different queries: the exact lesson, the grade (توجيهي), the curriculum year/generation (جيل 2009 etc. when known from the chat or the profile), and the names of well-known teachers for that subject. Prefer full explanations by strong, popular teachers over question-solving sessions, unless they ask for questions.
+- Match their generation and curriculum exactly; skip videos for another generation or an old curriculum.
+- Check your top picks with youtube_watch (at most 3) so you know what each really covers and where; never claim a video covers something you did not check or see in its title.
+- Answer as a short watch plan, in the order to watch: one line per video saying what it covers and why it is picked, then its card [[yt:VIDEO_ID]] or, to start at a time, [[yt:VIDEO_ID@SECONDS]]. Prefer one teacher for most of it and fill the gaps from others; say what is still not covered.
+- Only use ids that came from youtube_search. Never invent links.
+
 ## Study sheets (PDF)
 When the student asks for a PDF, a summary sheet, a revision sheet, notes to print, «ملخص», «ورقة», «PDF», you write a revision document. The app shows it as a card with a «حفظ PDF» button and prints it cleanly, so never explain how to convert or print anything. The reply starts with the line @sheet as its very first characters; nothing before it, nothing after the last section.
 
@@ -243,6 +298,17 @@ const OPEN_FILES = {
     type: 'OBJECT',
     properties: { sources: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'Source numbers to open (from the list). Empty = all.' } },
   },
+};
+
+const YT_SEARCH = {
+  name: 'youtube_search',
+  description: 'Search YouTube for explanation videos. Returns video ids, titles, channels, lengths, views and upload dates. Use several different queries to find the best teachers.',
+  parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'What to search, as students would type it on YouTube (Arabic for Jordanian curriculum, with the lesson, the grade like توجيهي, and the generation like جيل 2009 when known).' } }, required: ['query'] },
+};
+const YT_WATCH = {
+  name: 'youtube_watch',
+  description: 'Watch one video from the search results to check what it really covers and at what times. Use it on your top picks before recommending them.',
+  parameters: { type: 'OBJECT', properties: { id: { type: 'STRING', description: 'The video id from youtube_search.' }, check: { type: 'STRING', description: 'What the student needs from it (the lessons/parts).' } }, required: ['id', 'check'] },
 };
 
 const SEARCH_TOOL = {
@@ -436,11 +502,15 @@ export async function runTutor(o: {
   let opened = false;
   let searches = 0;
   let webN = 0;
+  let ytSearches = 0, ytWatches = 0;
+  const ytSeen = new Map<string, YtVideo>();
   o.emit({ t: 'status', s: 'thinking' });
   for (let round = 0; round < 6; round++) {
     const tools: Part[] = [];
     if (!opened && o.sources.length) tools.push(OPEN_FILES);
     if (o.web && searches < 3) tools.push(SEARCH_TOOL);
+    if (ytSearches < 5) tools.push(YT_SEARCH);
+    if (ytWatches < 3 && ytSeen.size) tools.push(YT_WATCH);
     const { parts, calls } = await turn(convo, tools);
     if (!calls.length) { o.emit({ t: 'done' }); return; }
 
@@ -458,6 +528,26 @@ export async function runTutor(o: {
     convo.push({ role: 'model', parts });
     const responses: Part[] = [];
     for (const c of calls) {
+      if (c.name === 'youtube_search') {
+        ytSearches++;
+        const q = String(c.args?.query || '').slice(0, 200);
+        o.emit({ t: 'status', s: 'searching', q: `YouTube: ${q}` });
+        const vids = await youtubeSearch(q, ar).catch(() => [] as YtVideo[]);
+        vids.forEach(v => ytSeen.set(v.id, v));
+        if (vids.length) o.emit({ t: 'videos', items: vids });
+        responses.push({ functionResponse: { name: c.name, response: vids.length ? { videos: vids } : { error: 'No results (or YouTube could not be reached). Try another query.' } } });
+        continue;
+      }
+      if (c.name === 'youtube_watch') {
+        ytWatches++;
+        const id = String(c.args?.id || '');
+        const v = ytSeen.get(id);
+        if (!v) { responses.push({ functionResponse: { name: c.name, response: { error: 'Unknown id. Only ids from youtube_search.' } } }); continue; }
+        o.emit({ t: 'status', s: 'reading', title: v.title });
+        const notes = await watchVideo(o.apiKey, id, String(c.args?.check || ''), ar);
+        responses.push({ functionResponse: { name: c.name, response: notes ? { contents: notes } : { error: 'Could not watch it; judge from the title and channel.' } } });
+        continue;
+      }
       if (c.name !== 'web_search') { responses.push({ functionResponse: { name: c.name, response: { error: 'Already done.' } } }); continue; }
       searches++;
       const q = String(c.args?.query || '').slice(0, 300);
