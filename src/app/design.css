@@ -544,3 +544,10 @@ html[data-theme] .mascot-shadow-rig{opacity:.12!important}
 /* logo mark + list icons (Bloub only lives on the sign-in screen now) */
 html[data-theme] .vs-side-logo{width:22px;height:22px;display:grid;place-items:center;border-radius:5px;background:var(--vs-text);color:var(--theme-bg);font:700 13px var(--vs-sans)}
 html[data-theme] .vs-list-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:6px;background:var(--vs-sunk);color:var(--vs-muted);flex-shrink:0}
+
+/* Logo follows the theme: tile in the accent colour, letter in the page colour (like primary buttons) */
+html[data-theme] .app-logo .al-c1{stop-color:var(--vs-accent)}
+html[data-theme] .app-logo .al-c2{stop-color:color-mix(in oklab,var(--vs-accent) 72%,#000)}
+html[data-theme] .app-logo .al-ink{fill:var(--theme-bg)}
+html[data-theme] .app-logo .al-ink-line{stroke:var(--theme-bg)}
+html[data-theme] .al-tick{stroke:var(--vs-accent)}
