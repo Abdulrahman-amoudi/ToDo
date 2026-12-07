@@ -184,7 +184,9 @@ async function drawDiagrams(html: string): Promise<string> {
   try {
     const { default: mermaid } = await import('mermaid');
     mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict', fontFamily: 'IBM Plex Sans Arabic, sans-serif',
-      themeVariables: { primaryColor: '#f6ecec', primaryBorderColor: '#7a1f2b', lineColor: '#5d5862', secondaryColor: '#e8f2f1', tertiaryColor: '#fbf7ef', fontSize: '13px' } });
+      themeVariables: { primaryColor: '#f6ecec', primaryBorderColor: '#7a1f2b', primaryTextColor: '#1d1b20', lineColor: '#7a6f66', secondaryColor: '#e8f2f1', tertiaryColor: '#fbf7ef', fontSize: '17px' },
+      flowchart: { useMaxWidth: true, nodeSpacing: 16, rankSpacing: 30, padding: 8, wrappingWidth: 150, htmlLabels: true },
+      mindmap: { useMaxWidth: true, padding: 8 } });
     const unesc = (x: string) => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const parts = html.split(/<figure class="diagram"><pre class="mermaid">([\s\S]*?)<\/pre><\/figure>/);
     let out = parts[0];
@@ -251,7 +253,8 @@ ol>li{margin:4px 0}
 b{font-weight:700}
 .foot{margin-top:18px;text-align:center;color:#b3aca3;font-size:8pt}
 .diagram{margin:8px 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;text-align:center;break-inside:avoid}
-.diagram svg{max-width:100%;height:auto;max-height:120mm}
+.diagram svg{max-width:100%;height:auto;max-height:235mm}
+.diagram svg .nodeLabel,.diagram svg .label{font-weight:500}
 pre.code{background:#f6f4f0;border-radius:6px;padding:6px 9px;font-size:9pt;white-space:pre-wrap;direction:ltr;text-align:left}
 .box.answers{border:1.5px solid var(--teal);background:#fff;padding:7px 9px}
 .box.answers .bt{color:var(--teal)}
