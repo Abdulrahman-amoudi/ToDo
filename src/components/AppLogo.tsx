@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId } from 'react';
-import { SHIN_PATH, WORD_PATH, MARK_SHIN_TRANSFORM, MARK_TICK_POINTS, MARK_TICK_WIDTH, WORD_TICK_POINTS, WORD_TICK_CLIP_X, BRAND_BLUE, BRAND_BLUE_DEEP, markSvg } from '@/lib/brand';
+import { MARK_SHIN_PATH, WORD_PATH, MARK_SHIN_TRANSFORM, MARK_TICK_PATH, MARK_TICK_WIDTH, WORD_TICK_POINTS, WORD_TICK_CLIP_X, BRAND_BLUE, BRAND_BLUE_DEEP, markSvg } from '@/lib/brand';
 
 /** The Shattib mark (same as the app icon): ش whose baseline runs out into a tick. */
 export default function AppLogo({ size = 22 }: { size?: number }) {
@@ -14,8 +14,8 @@ export default function AppLogo({ size = 22 }: { size?: number }) {
         </linearGradient>
       </defs>
       <rect width="512" height="512" rx="114" fill={`url(#lg${id})`} />
-      <g transform={MARK_SHIN_TRANSFORM}><path className="al-ink" d={SHIN_PATH} fill="#fff" /></g>
-      <polyline className="al-ink-line" points={MARK_TICK_POINTS} fill="none" stroke="#fff" strokeWidth={MARK_TICK_WIDTH} strokeLinecap="round" strokeLinejoin="round" />
+      <g transform={MARK_SHIN_TRANSFORM}><path className="al-ink" d={MARK_SHIN_PATH} fill="#fff" /></g>
+      <path className="al-ink-line" d={MARK_TICK_PATH} fill="none" stroke="#fff" strokeWidth={MARK_TICK_WIDTH} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

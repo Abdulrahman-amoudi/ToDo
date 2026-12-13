@@ -11,8 +11,12 @@ export const WORD_PATH = "M164.0 83.2Q154.4 83.2 147.60000000000002 76.4Q140.8 6
 
 /** Mark artwork inside a 512×512 box (no tile). */
 export const MARK_SHIN_TRANSFORM = "translate(219.8,322) scale(0.6)";
-export const MARK_TICK_POINTS = "241.0,304.6 169.0,352.6 103.0,226.6";
-export const MARK_TICK_WIDTH = 34.8;
+/** The ش without its own baseline: in the mark the baseline is drawn by the tick stroke, so the two read as one line. */
+export const MARK_SHIN_PATH = SHIN_PATH.replace(/^M-8\.0 0\.0V-56\.0H128\.0V0\.0Z/, '');
+/** The baseline runs left out of the letter, bends smoothly and becomes the tick (512px tile coordinates). */
+export const MARK_TICK_PATH = "M300 305.2H244Q226 305.2 210.2 315.7L169 343.2L103 217.2";
+/** Same thickness as the letter's strokes, so the baseline and the tick join without a step. */
+export const MARK_TICK_WIDTH = 33.6;
 
 /** Wordmark tick: the baseline of ب runs on into the tick. Clipped at the bar's end (x=44) so the two meet flush. */
 export const WORD_TICK_POINTS = "80,-28 30,-28 -30,34 -100,-96";
@@ -26,7 +30,7 @@ export function markSvg(size: number, radius = 114, c1 = BRAND_BLUE, c2 = BRAND_
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>` +
     `<rect width="512" height="512" rx="${radius}" fill="url(#g)"/>` +
-    `<g transform="${MARK_SHIN_TRANSFORM}"><path d="${SHIN_PATH}" fill="${ink}"/></g>` +
-    `<polyline points="${MARK_TICK_POINTS}" fill="none" stroke="${ink}" stroke-width="${MARK_TICK_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<g transform="${MARK_SHIN_TRANSFORM}"><path d="${MARK_SHIN_PATH}" fill="${ink}"/></g>` +
+    `<path d="${MARK_TICK_PATH}" fill="none" stroke="${ink}" stroke-width="${MARK_TICK_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>` +
     `</svg>`;
 }
