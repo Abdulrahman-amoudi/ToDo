@@ -2050,7 +2050,7 @@ export default function Home() {
             className="mt-5 w-full py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 font-medium text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-all duration-150 active:scale-[0.98]"
           >
             <Download size={13} />
-            <span>Download App (APK / Windows)</span>
+            <span>Download App</span>
           </button>
         </motion.div>
 
@@ -2075,19 +2075,6 @@ export default function Home() {
               </div>
               
               <div className="space-y-3 pt-2">
-                {/* Android APK Download Option */}
-                <a 
-                  href="/downloads/Todos.apk" 
-                  download="Todos.apk"
-                  className="w-full flex items-center justify-between py-3 px-4 rounded-2xl border transition-all font-semibold text-sm bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10"
-                >
-                  <span className="flex items-center gap-2">
-                    <Smartphone size={18} className="text-emerald-400" />
-                    Android Installer (APK)
-                  </span>
-                  <Download size={14} className="opacity-60" />
-                </a>
-
                 {/* Windows Setup Installer Option */}
                 <a 
                   href="/downloads/VibeTodosSetup.exe" 
@@ -2108,13 +2095,16 @@ export default function Home() {
                 <button 
                   onClick={() => {
                     setShowDownloadMenu(false);
-                    setShowInstallGuide(true);
+                    handleInstallClick();
                   }}
                   className="w-full flex items-center justify-between py-3 px-4 rounded-2xl border transition-all font-semibold text-sm text-left bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10"
                 >
                   <span className="flex items-center gap-2">
-                    <Smartphone size={18} className="text-purple-400" />
-                    Install Web App (PWA Guide)
+                    <Smartphone size={18} className="text-emerald-400" />
+                    <span className="text-left">
+                      Install on this phone
+                      <span className="block text-[10px] font-normal text-zinc-400">Android and iPhone, with the Shattib icon</span>
+                    </span>
                   </span>
                   <ChevronRight size={14} className="opacity-60" />
                 </button>
@@ -3260,23 +3250,6 @@ export default function Home() {
             </div>
             
             <div className="space-y-3 pt-2">
-              {/* Android APK Download Option */}
-              <a 
-                href="/downloads/Todos.apk" 
-                download="Todos.apk"
-                className={`w-full flex items-center justify-between py-3 px-4 rounded-2xl border transition-all font-semibold text-sm ${
-                  isDark 
-                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' 
-                    : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Smartphone size={18} className="text-green-500" />
-                  Android Installer (APK)
-                </span>
-                <Download size={14} className="opacity-60" />
-              </a>
-
               {/* Windows Setup Installer Option */}
               <a 
                 href="/downloads/VibeTodosSetup.exe" 
@@ -3310,8 +3283,11 @@ export default function Home() {
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <Smartphone size={18} className="text-indigo-500" />
-                  Install Web App (PWA Guide)
+                  <Smartphone size={18} className="text-green-500" />
+                  <span className="text-left">
+                    Install on this phone
+                    <span className="block text-[10px] font-normal opacity-60">Android and iPhone, with the Shattib icon</span>
+                  </span>
                 </span>
                 <ChevronRight size={14} className="opacity-60" />
               </button>
