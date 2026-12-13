@@ -551,3 +551,5 @@ html[data-theme] .app-logo .al-c2{stop-color:color-mix(in oklab,var(--vs-accent)
 html[data-theme] .app-logo .al-ink{fill:var(--theme-bg)}
 html[data-theme] .app-logo .al-ink-line{stroke:var(--theme-bg)}
 html[data-theme] .al-tick{stroke:var(--vs-accent)}
+/* Continuous PDF pages: one column, a small gap between pages */
+.rd-page-slot{display:block;width:fit-content;margin:0 auto 16px}
