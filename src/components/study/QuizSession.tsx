@@ -33,6 +33,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   
   const [hint, setHint] = useState<string | null>(null);
   const [isGettingHint, setIsGettingHint] = useState(false);
+  const [hintError, setHintError] = useState<string | null>(null);
   
   const [isFinished, setIsFinished] = useState(false);
   const [mistakesSaved, setMistakesSaved] = useState(0);
@@ -77,6 +78,10 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   }, [pdfUrl]);
   const wholeDoc = !pageCount || (pageFrom <= 1 && pageTo >= pageCount);
 
+  /** The Gemini key and model the user saved (the same ones the quiz is generated with). */
+  const storedApiKey = () => apiKey || (typeof window !== 'undefined' ? (localStorage.getItem('vibe_geminiApiKey') || localStorage.getItem('guest_geminiApiKey') || localStorage.getItem('vibe_todos_gemini_api_key')) : '') || '';
+  const storedModel = () => (typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || localStorage.getItem('vibe_gemini_model')) : '') || 'gemini-3.8-flash';
+
   const generateQuiz = async (exhaustiveMode = false, promptOverride?: string) => {
     try {
       setLoading(true);
@@ -88,8 +93,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
       setStage('run');
       triggerMascot('thinking', 'curieux', true);
 
-      const effectiveKey = apiKey || (typeof window !== 'undefined' ? (localStorage.getItem('vibe_geminiApiKey') || localStorage.getItem('guest_geminiApiKey') || localStorage.getItem('vibe_todos_gemini_api_key')) : '') || '';
-      const selectedModel = (typeof window !== 'undefined' ? (localStorage.getItem('vibe_todos_gemini_model') || localStorage.getItem('vibe_gemini_model')) : '') || 'gemini-3.8-flash';
+      const effectiveKey = storedApiKey();
+      const selectedModel = storedModel();
       
       let source = await getSource();
       if (pdfUrl && !wholeDoc) {
@@ -202,22 +207,31 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
   };
 
   const getHint = async () => {
-    if (!currentQ || hint) return;
+    if (!currentQ || hint || isGettingHint) return;
     try {
       setIsGettingHint(true);
+      setHintError(null);
       const res = await fetch('/api/study/quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'hint',
-          apiKey,
+          apiKey: storedApiKey(),
+          model: storedModel(),
           question: currentQ.question,
-          noteContent: fallbackContent,
+          // The text the quiz was built from (the PDF's words), not just the note's title.
+          noteContent: sourceRef.current?.text || fallbackContent,
           language: locale
         })
       });
-      const data = await res.json();
-      if (data.success) setHint(data.hint.hint);
+      const data = await res.json().catch(() => null);
+      // The API sends the hint as a string; older builds wrapped it as { hint }.
+      const text = typeof data?.hint === 'string' ? data.hint : typeof data?.hint?.hint === 'string' ? data.hint.hint : '';
+      if (!res.ok || !data?.success || !text.trim()) throw new Error(data?.message || data?.error || 'hint failed');
+      setHint(text.trim());
+    } catch (err) {
+      console.warn('[quiz] hint failed', err);
+      setHintError(t('hintFailed'));
     } finally {
       setIsGettingHint(false);
     }
@@ -227,6 +241,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
     if (currentIdx < (quizData?.questions.length || 0) - 1) {
       setCurrentIdx(i => i + 1);
       setHint(null);
+      setHintError(null);
       triggerMascot('idle', 'neutre');
     } else {
       setIsFinished(true);
@@ -409,7 +424,8 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
                 {isGettingHint ? <Loader2 size={14} className="animate-spin" /> : <Lightbulb size={14} />} {t('needHint')}
               </button>
             )}
-            {hint && !currentAnswer && <div className="qz-note"><Lightbulb size={14} /><p>{hint}</p></div>}
+            {hint && !currentAnswer && <div className="qz-note" dir="auto"><Lightbulb size={14} /><p>{hint}</p></div>}
+            {hintError && !hint && !currentAnswer && <p className="qz-note" role="alert">{hintError}</p>}
 
             {currentAnswer && (
               <div className="qz-result" data-s={currentAnswer.isCorrect ? 'ok' : 'bad'}>

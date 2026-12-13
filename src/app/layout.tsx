@@ -54,7 +54,13 @@ const readFont = Charis_SIL({ variable: "--font-read", weight: ["400", "700"], s
 export const metadata: Metadata = {
   title: "Shattib · شطّب",
   description: "A premium AI-powered todo app.",
-  manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/shattib-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

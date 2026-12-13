@@ -152,6 +152,7 @@ export interface Translations {
   submitAnswer: string;
   bloubHint: string;
   needHint: string;
+  hintFailed: string;
   pageNotes: string;
   typeNotePlaceholder: string;
   noNotes: string;
@@ -320,6 +321,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     submitAnswer: 'Submit Answer',
     bloubHint: "Bloub's Hint",
     needHint: 'Need a hint?',
+    hintFailed: "Couldn't get a hint just now. Tap to try again.",
     pageNotes: 'Page Notes',
     typeNotePlaceholder: 'Write notes for this page... (/ for blocks)',
     noNotes: 'No notes on this page yet.',
@@ -487,6 +489,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     submitAnswer: 'تأكيد الإجابة',
     bloubHint: 'همسة من بلوب',
     needHint: 'تحتاج تلميح؟',
+    hintFailed: 'ما قدرنا نجيب تلميح هلأ. اضغط لتجرّب مرة ثانية.',
     pageNotes: 'ملاحظات الصفحة',
     typeNotePlaceholder: 'دوّن ملاحظاتك لهذه الصفحة... (اكتب / للقوائم والعناوين)',
     noNotes: 'لا توجد ملاحظات على هذه الصفحة بعد.',
