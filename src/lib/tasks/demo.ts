@@ -2,7 +2,7 @@
 // so the UI can be developed and tested without touching the real Supabase data.
 import { applyMutation, normalizeCategories, resetHabitsForDay, type Mutation, type TasksState } from './logic';
 
-export const DEMO = process.env.NEXT_PUBLIC_DEMO === '1';
+export const DEMO = true; // TEST BRANCH ONLY: always demo
 const KEY = 'demo_tasks_v1';
 
 export const demoSession = {
@@ -72,13 +72,22 @@ export function installDemoBackend() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (url.startsWith('/api/obsidian/notes')) return json({ notes: demoLibrary.notes() });
+    // TEST BRANCH ONLY: slow fake database so a save is still running while the next highlight is drawn
+    if (url.includes('/rest/v1/vault_notes')) { await new Promise(r => setTimeout(r, 3000)); return json([]); }
+    if (url.startsWith('/api/obsidian/notes')) {
+      if ((init?.method || 'GET').toUpperCase() === 'POST') {
+        try { const b = JSON.parse(String(init?.body || '{}')); const n = b.notes?.[0]; if (n) { const m = /pdf_notes:\s*'?(.*?)'?\s*$/m.exec(n.content || ''); localStorage.setItem('demo_pdf_' + n.path, n.content); } } catch {}
+      }
+      return json({ notes: demoLibrary.notes() });
+    }
     if (url.startsWith('/api/obsidian/read')) {
       const { notePath } = JSON.parse(String(init?.body || '{}'));
       const n = demoLibrary.notes().find(d => d.relativePath === notePath) || DEMO_NOTES[0];
       const body = DEMO_BODIES[n.id] || `# ${n.title}\n\nDemo note.`;
       const blob = demoLibrary.blobFor(n.relativePath);
       const frontmatter = n.id === 'n3' ? { pdf_url: '/demo/unit-11-brief.pdf' } : n.id === 'n6' ? { pdf_url: '/demo/arabic-test.pdf' } : blob ? { pdf_url: blob } : {};
+      const saved = localStorage.getItem('demo_pdf_' + n.relativePath);
+      if (saved) { const { parseObsidianMarkdown } = await import('@/lib/obsidian/parser'); const pn = parseObsidianMarkdown(saved, n.relativePath).frontmatter?.pdf_notes; if (pn) (frontmatter as any).pdf_notes = pn; }
       return json({ note: { ...n, absolutePath: n.relativePath, frontmatter, headings: [], wikilinks: [], rawContent: body, bodyContent: body } });
     }
     if (url.startsWith('/api/obsidian/graph')) {
