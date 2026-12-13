@@ -20,6 +20,9 @@ interface QuizSessionProps {
   triggerMascot: (state: any, expression: any, important?: boolean) => void;
 }
 
+/** Text sent with a quiz request stays well under Vercel's 4.5 MB request limit. */
+const MAX_TEXT_BYTES = 3_000_000;
+
 export default function QuizSession({ note, apiKey, isDark = true, onClose, bookOpen = true, onBookOpenChange, triggerMascot }: QuizSessionProps) {
   const { locale, t, isRTL } = useLanguage();
   const isAr = locale === 'ar';
@@ -103,6 +106,12 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
         source = readablePdfText(ranged) ? { text: ranged } : { text: '', pdfUrl };
       }
       if (pdfUrl && figures) source = { ...source, pdfUrl };
+      // Vercel refuses request bodies over 4.5 MB before the quiz code runs. A book that big goes as the PDF itself
+      // (the server hands the file to Gemini); a huge note without a PDF is cut to fit.
+      const textBytes = new TextEncoder().encode(source.text).length;
+      if (textBytes > MAX_TEXT_BYTES) {
+        source = pdfUrl ? { text: '', pdfUrl } : { text: source.text.slice(0, Math.floor(source.text.length * MAX_TEXT_BYTES / textBytes)) };
+      }
       setLoadingStep('write');
       const effectivePrompt = (promptOverride !== undefined ? promptOverride : customPrompt).trim();
 
@@ -130,9 +139,15 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
         })
       });
       
-      const data = await res.json();
-      if (!data.success) throw new Error(data.message || data.error || 'Failed to generate quiz');
-      
+      // A refusal before the quiz code runs (too big, timed out) is not JSON; say what happened instead of a parse error.
+      const data = await res.json().catch(() => null);
+      if (!data?.success) {
+        const fallback = res.status === 413 ? (isAr ? 'الملف كبير كثير ليُرسل مرة وحدة.' : 'This document is too big to send in one go.')
+          : res.status === 504 ? (isAr ? 'الذكاء الاصطناعي طوّل كثير. جرّب صفحات أقل.' : 'The AI took too long. Try fewer pages.')
+          : (isAr ? `صار خطأ بالخادم (${res.status}).` : `The server answered with error ${res.status}.`);
+        throw new Error(data?.message || data?.error || fallback);
+      }
+
       setQuizData(data.quiz);
       triggerMascot('orbit', 'heureux');
     } catch (err: any) {
@@ -220,7 +235,7 @@ export default function QuizSession({ note, apiKey, isDark = true, onClose, book
           model: storedModel(),
           question: currentQ.question,
           // The text the quiz was built from (the PDF's words), not just the note's title.
-          noteContent: sourceRef.current?.text || fallbackContent,
+          noteContent: (sourceRef.current?.text || fallbackContent).slice(0, 12000),
           language: locale
         })
       });
