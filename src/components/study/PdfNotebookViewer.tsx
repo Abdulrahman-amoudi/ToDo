@@ -18,6 +18,8 @@ import { getCachedPdfBlob, cachePdfBlob } from '@/lib/pdf/pdf-cache';
 import { highlightGeometry, commitTextNote, lineBands, snapToLine, type LineBox } from '@/lib/pdf/highlight-geometry';
 import { saveCoverFromCanvas } from '@/lib/library/prefs';
 import { indexDocument } from '@/lib/library/highlights';
+import { createSaveTracker, supersededPdfSaves, type SaveTracker } from '@/lib/pdf/annotation-save-sync';
+import { getPendingMutations } from '@/lib/storage/offline-wal';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; // copied from node_modules by scripts/copy-pdfjs.mjs
 
@@ -294,7 +296,15 @@ export default function PdfNotebookViewer({
   const notesRef = useRef(notes);
   const annotationsRef = useRef(annotations);
   const pendingTextRef = useRef(pendingText);
-  const isDirtyRef = useRef(false);
+  // Counts edits so a save that finishes late never marks newer highlights as saved,
+  // and remembers what this viewer wrote so its own echo is not loaded back over new work.
+  const saveTrackerRef = useRef<SaveTracker | null>(null);
+  if (!saveTrackerRef.current) saveTrackerRef.current = createSaveTracker();
+  const tracker = saveTrackerRef.current;
+  const isDirtyRef = { get current() { return tracker.isDirty(); } };
+  const markDirty = () => tracker.markEdit();
+  const saveRunningRef = useRef(0);
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     notesRef.current = notes;
@@ -319,7 +329,7 @@ export default function PdfNotebookViewer({
     setAnnotations(prev => {
       const pageAnns = prev[pageNumber] || [];
       if (pageAnns.length === 0) return prev;
-      isDirtyRef.current = true;
+      markDirty();
       return {
         ...prev,
         [pageNumber]: pageAnns.slice(0, -1)
@@ -335,13 +345,22 @@ export default function PdfNotebookViewer({
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [editingNoteKey]);
+  // Moving a text note: the drag lives on the move button, which holds the pointer until release.
+  const noteDragRef = useRef<{ pointerId: number; sx: number; sy: number; px: number; py: number } | null>(null);
+  const endNoteDrag = () => {
+    if (!noteDragRef.current) return;
+    noteDragRef.current = null;
+    noteInputRef.current?.focus();
+  };
+  // A click on the page that only closes an open note must not open a new one where the mouse is.
+  const downClosedNoteRef = useRef(false);
   const commitPendingText = () => {
     const d = pendingTextRef.current;
     if (!d) return;
     const pg = d.page ?? pageNumber;
     setAnnotations(prev => {
       const next = commitTextNote(prev[pg] || [], d);
-      if (next !== (prev[pg] || [])) isDirtyRef.current = true;
+      if (next !== (prev[pg] || [])) markDirty();
       return { ...prev, [pg]: next };
     });
     setPendingText(null);
@@ -354,7 +373,8 @@ export default function PdfNotebookViewer({
     if (!coords) return;
     
     if (pdfTool === 'text') {
-      if (pendingText) return; // Don't create a new box if they are just clicking to blur the current one
+      // Don't create a new box when the click just closed the open one
+      if (pendingText || downClosedNoteRef.current) { downClosedNoteRef.current = false; return; }
 
       const x = (coords.clientX - containerRect.left) / zoomLevel;
       const y = (coords.clientY - containerRect.top) / zoomLevel;
@@ -462,11 +482,12 @@ export default function PdfNotebookViewer({
         setNotes({});
         setAnnotations({});
       }
-      isDirtyRef.current = false;
+      tracker.reset();
     } else {
-      // Same note: only update if not dirty to prevent race condition clobbering active edits
+      // Same note: only take outside content when nothing is unsaved, no save is running,
+      // and it isn't the echo of one of this viewer's own saves (which may be older than what's shown).
       prevNotePathRef.current = notePath;
-      if (!isDirtyRef.current && initialNotesStr) {
+      if (initialNotesStr && tracker.shouldApplyIncoming(initialNotesStr, saveRunningRef.current > 0)) {
         try {
           let parsed = typeof initialNotesStr === 'string' ? JSON.parse(initialNotesStr) : initialNotesStr;
           if (typeof parsed === 'string') {
@@ -533,21 +554,34 @@ export default function PdfNotebookViewer({
     }
   }, [pageNumber, numPages, extractPageTextAsync]);
 
-  const handleSave = async (forceNotes?: any, forceAnnotations?: any, targetNoteId?: string, targetNotePath?: string) => {
-    let saveAnnotations = forceAnnotations !== undefined ? forceAnnotations : annotationsRef.current;
-    
-    // Commit any active pending text annotation before persisting
-    if (pendingTextRef.current) {
-      const pending = pendingTextRef.current;
-      const pg = pending.page ?? pageNumber;
-      saveAnnotations = { ...saveAnnotations, [pg]: commitTextNote(saveAnnotations[pg] || [], pending) };
-      setAnnotations(saveAnnotations);
-      setPendingText(null);
-    }
+  // A text note still being typed goes into what is saved, without closing the box.
+  const withDraft = (base: Record<number, any[]>) => {
+    const d = pendingTextRef.current;
+    if (!d || !d.text.trim()) return base;
+    const pg = d.page ?? pageNumber;
+    return { ...base, [pg]: commitTextNote(base[pg] || [], d) };
+  };
 
+  // Older queued copies of this note's highlights would overwrite newer ones if replayed later.
+  const dropOlderQueuedSaves = async (target: { noteId?: string; notePath?: string; timestamp: number }) => {
+    try {
+      const pending = await getPendingMutations();
+      for (const m of supersededPdfSaves(pending, target)) await markMutationSynced(m.id);
+    } catch {}
+  };
+
+  const doSave = async (forceNotes?: any, forceAnnotations?: any, targetNoteId?: string, targetNotePath?: string) => {
+    const forced = forceNotes !== undefined || forceAnnotations !== undefined;
+    const hasDraft = !!pendingTextRef.current?.text.trim();
+    if (!forced && !tracker.isDirty() && !hasDraft) return;
+
+    const snapRev = tracker.snapshot();
+    const saveAnnotations = forceAnnotations !== undefined ? forceAnnotations : withDraft(annotationsRef.current);
     const saveNotes = forceNotes !== undefined ? forceNotes : notesRef.current;
     const effNoteId = targetNoteId || noteId;
     const effNotePath = targetNotePath || notePath || effNoteId;
+    const startedAt = Date.now();
+    saveRunningRef.current += 1;
     setIsSaving(true);
 
     // Durable Offline WAL logging before network operations
@@ -564,7 +598,8 @@ export default function PdfNotebookViewer({
     try {
       walId = await recordMutation({
         type: 'SAVE_PDF_ANNOTATIONS',
-        payload: walPayload
+        payload: walPayload,
+        timestamp: startedAt
       });
     } catch (walErr) {
       console.warn('[OfflineWAL] Failed to record PDF annotations mutation:', walErr);
@@ -595,6 +630,7 @@ export default function PdfNotebookViewer({
       }
 
       const notesJson = JSON.stringify({ notes: saveNotes, annotations: saveAnnotations });
+      tracker.rememberOwn(notesJson);
       const baseContent = currentNote?.content || (pdfUrl ? `---\npdf_url: '${pdfUrl}'\n---\n` : '');
       const updatedContent = updateFrontmatterField(baseContent, 'pdf_notes', notesJson);
 
@@ -615,18 +651,20 @@ export default function PdfNotebookViewer({
       if (walId) {
         await markMutationSynced(walId);
       }
+      await dropOlderQueuedSaves({ noteId: effNoteId, notePath: effNotePath, timestamp: startedAt });
 
       if (onUpdateNote) {
         if (typeof onUpdateNote === 'function') {
-          if (onUpdateNote.length > 1 && effNoteId) {
-            (onUpdateNote as any)(effNoteId, { content: updatedContent });
-          } else {
-            (onUpdateNote as any)(updatedContent);
-          }
+          // Wait for the parent's copy to be written too, so the next save can't overtake it.
+          const ret = (onUpdateNote.length > 1 && effNoteId)
+            ? (onUpdateNote as any)(effNoteId, { content: updatedContent })
+            : (onUpdateNote as any)(updatedContent);
+          await Promise.resolve(ret).catch(() => {});
         }
       }
       
-      isDirtyRef.current = false;
+      // Only counts as saved up to the snapshot; edits made meanwhile stay unsaved and get their own save.
+      tracker.saved(snapRev);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (e: any) {
@@ -635,24 +673,23 @@ export default function PdfNotebookViewer({
         await markMutationFailed(walId, e?.message || 'Save failed');
       }
     } finally {
+      saveRunningRef.current -= 1;
       setIsSaving(false);
     }
   };
 
-  const flushPendingState = useCallback((forceNotes?: any, forceAnnotations?: any, targetNoteId?: string, targetNotePath?: string) => {
-    if (!isDirtyRef.current) return;
+  // Saves run one at a time, in order, so an older save can never land after a newer one.
+  const handleSave = (forceNotes?: any, forceAnnotations?: any, targetNoteId?: string, targetNotePath?: string) => {
+    const run = saveChainRef.current.then(() => doSave(forceNotes, forceAnnotations, targetNoteId, targetNotePath));
+    saveChainRef.current = run.catch(() => {});
+    return run;
+  };
 
-    let saveAnnotations = forceAnnotations !== undefined ? forceAnnotations : annotationsRef.current;
-    
-    // Commit any active pending text annotation before persisting
-    if (pendingTextRef.current) {
-      const pending = pendingTextRef.current;
-      const pg = pending.page ?? pageNumber;
-      saveAnnotations = { ...saveAnnotations, [pg]: commitTextNote(saveAnnotations[pg] || [], pending) };
-      annotationsRef.current = saveAnnotations;
-      setAnnotations(saveAnnotations);
-      setPendingText(null);
-    }
+  const flushPendingState = useCallback((forceNotes?: any, forceAnnotations?: any, targetNoteId?: string, targetNotePath?: string) => {
+    const hasDraft = !!pendingTextRef.current?.text.trim();
+    if (!isDirtyRef.current && !hasDraft) return;
+
+    const saveAnnotations = withDraft(forceAnnotations !== undefined ? forceAnnotations : annotationsRef.current);
 
     const saveNotes = forceNotes !== undefined ? forceNotes : notesRef.current;
     const effNoteId = targetNoteId || prevNoteIdRef.current || noteId;
@@ -699,7 +736,6 @@ export default function PdfNotebookViewer({
     }
 
     handleSave(saveNotes, saveAnnotations, effNoteId, effNotePath);
-    isDirtyRef.current = false;
   }, [noteId, notePath, pageNumber]);
 
   useEffect(() => {
@@ -715,15 +751,9 @@ export default function PdfNotebookViewer({
   useEffect(() => {
     // Unmount & visibility change save using beacon flush
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden' && isDirtyRef.current) {
-        flushPendingState();
-      }
+      if (document.visibilityState === 'hidden') flushPendingState();
     };
-    const handleBeforeUnload = () => {
-      if (isDirtyRef.current) {
-        flushPendingState();
-      }
-    };
+    const handleBeforeUnload = () => flushPendingState();
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -731,9 +761,7 @@ export default function PdfNotebookViewer({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      if (isDirtyRef.current) {
-        flushPendingState();
-      }
+      flushPendingState(); // does nothing when everything is saved
     };
   }, [flushPendingState]);
 
@@ -997,7 +1025,7 @@ export default function PdfNotebookViewer({
               mergedRects.push({ ...r });
             }
 
-            let saveAnnotations = { ...annotationsRef.current };
+            const pg = pageNumber;
             const newAnns = mergedRects.map((r, i) => ({
               id: Date.now() + i,
               type: 'highlight',
@@ -1011,13 +1039,9 @@ export default function PdfNotebookViewer({
               text: selection.toString()
             }));
 
-            saveAnnotations = {
-              ...saveAnnotations,
-              [pageNumber]: [...(saveAnnotations[pageNumber] || []), ...newAnns]
-            };
-
-            isDirtyRef.current = true;
-            setAnnotations(saveAnnotations);
+            // Add to the latest state, not a copy that may be a render behind.
+            markDirty();
+            setAnnotations(prev => ({ ...prev, [pg]: [...(prev[pg] || []), ...newAnns] }));
             selection.removeAllRanges();
           }
         }, 50);
@@ -1208,7 +1232,8 @@ export default function PdfNotebookViewer({
             <div className="relative inline-block rd-page-wrap" ref={overlayRef} 
                   onPointerDown={(e) => {
                     if (pdfTool === 'text') {
-                      // let handleContainerMouseUp handle it
+                      // The box is created on release (handleContainerMouseUp); remember if this press closes an open note.
+                      downClosedNoteRef.current = !!pendingTextRef.current;
                     }
                     if (pdfTool === 'highlight' && highlightMode === 'box') {
                       e.preventDefault();
@@ -1248,7 +1273,7 @@ export default function PdfNotebookViewer({
                         h: Math.abs(highlightCurrent.y - highlightStart.y),
                         color: highlightColor
                       };
-                      isDirtyRef.current = true;
+                      markDirty();
                       setAnnotations(prev => ({
                         ...prev,
                         [pageNumber]: [...(prev[pageNumber] || []), newAnn]
@@ -1286,8 +1311,8 @@ export default function PdfNotebookViewer({
                     return (
                       <div 
                         key={ann.id} 
-                        onMouseDown={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
-                        onTouchStart={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
+                        onMouseDown={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); markDirty(); setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
+                        onTouchStart={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); markDirty(); setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } }} 
                         className={`absolute ${pdfTool === 'eraser' ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`} 
                         style={{ 
                           backgroundColor: (ann.color && ann.color.length === 7) ? ann.color + 'b3' : (ann.color || '#facc15b3'), 
@@ -1307,7 +1332,7 @@ export default function PdfNotebookViewer({
                     return (
                       <div 
                         key={ann.id} 
-                        onPointerDown={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); isDirtyRef.current = true; setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } else if (pdfTool === 'cursor' || pdfTool === 'text') { e.stopPropagation(); } }} onPointerUp={(e) => { if (pdfTool === 'cursor' || pdfTool === 'text') e.stopPropagation(); }} onClick={(e) => { if (pdfTool !== 'cursor' && pdfTool !== 'text') return; e.stopPropagation(); if (pendingTextRef.current && pendingTextRef.current.id !== ann.id) commitPendingText(); setPendingText({ x: ann.x, y: ann.y, text: ann.text, color: ann.color, fontSize: ann.fontSize || 24, id: ann.id, page: pageNumber }); }} 
+                        onPointerDown={(e) => { if (pdfTool === 'eraser') { e.stopPropagation(); markDirty(); setAnnotations(p => ({ ...p, [pageNumber]: (p[pageNumber] || []).filter(a => a.id !== ann.id) })); } else if (pdfTool === 'cursor' || pdfTool === 'text') { e.stopPropagation(); } }} onPointerUp={(e) => { if (pdfTool === 'cursor' || pdfTool === 'text') e.stopPropagation(); }} onClick={(e) => { if (pdfTool !== 'cursor' && pdfTool !== 'text') return; e.stopPropagation(); if (pendingTextRef.current && pendingTextRef.current.id !== ann.id) commitPendingText(); setPendingText({ x: ann.x, y: ann.y, text: ann.text, color: ann.color, fontSize: ann.fontSize || 24, id: ann.id, page: pageNumber }); }} 
                         
                         className={`rd-note absolute font-bold select-none ${(pdfTool === 'eraser' || pdfTool === 'cursor' || pdfTool === 'text') ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`} 
                         style={{ 
@@ -1333,19 +1358,27 @@ export default function PdfNotebookViewer({
                 <div className="rd-note-edit" style={{ left: pendingText.x * zoomLevel, top: pendingText.y * zoomLevel, zIndex: 40 }}
                   onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
                   <div className="rd-note-bar" role="toolbar" aria-label="Text note">
-                    <button type="button" title="Drag to move" aria-label="Move note" className="rd-note-move"
+                    <button type="button" title="Drag to move" aria-label="Move note" className="rd-note-move" style={{ touchAction: 'none' }}
                       onPointerDown={(e) => {
                         e.preventDefault(); e.stopPropagation();
-                        const sx = e.clientX, sy = e.clientY, px = pendingText.x, py = pendingText.y;
-                        const move = (ev: PointerEvent) => setPendingText(p => p ? { ...p, x: Math.max(0, px + (ev.clientX - sx) / zoomLevel), y: Math.max(0, py + (ev.clientY - sy) / zoomLevel) } : p);
-                        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); noteInputRef.current?.focus(); };
-                        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-                      }}><Move size={13} /></button>
+                        // Capture the pointer so the button itself hears the release, wherever it happens.
+                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        noteDragRef.current = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, px: pendingText.x, py: pendingText.y };
+                      }}
+                      onPointerMove={(e) => {
+                        const d = noteDragRef.current;
+                        if (!d || d.pointerId !== e.pointerId) return;
+                        // A mouse moving with no button held means the release was missed: stop following it.
+                        if (e.pointerType === 'mouse' && e.buttons === 0) { endNoteDrag(); return; }
+                        setPendingText(p => p ? { ...p, x: Math.max(0, d.px + (e.clientX - d.sx) / zoomLevel), y: Math.max(0, d.py + (e.clientY - d.sy) / zoomLevel) } : p);
+                      }}
+                      onPointerUp={endNoteDrag} onPointerCancel={endNoteDrag} onLostPointerCapture={endNoteDrag}
+                    ><Move size={13} /></button>
                     <button type="button" title="Smaller text" aria-label="Smaller text" onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.max(10, (p.fontSize || 24) - 2) } : p)}>A−</button>
                     <span className="rd-note-size">{pendingText.fontSize || 24}</span>
                     <button type="button" title="Bigger text" aria-label="Bigger text" onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.min(72, (p.fontSize || 24) + 2) } : p)}>A+</button>
                     <button type="button" title={pendingText.id !== undefined ? 'Delete note' : 'Discard'} aria-label="Delete note" className="rd-note-del" onPointerDown={(e) => e.preventDefault()}
-                      onClick={() => { const d = pendingText; setPendingText(null); if (d.id !== undefined) { isDirtyRef.current = true; setAnnotations(prev => ({ ...prev, [pageNumber]: (prev[pageNumber] || []).filter(x => x.id !== d.id) })); } }}><Trash2 size={13} /></button>
+                      onClick={() => { const d = pendingText; const pg = d.page ?? pageNumber; setPendingText(null); if (d.id !== undefined) { markDirty(); setAnnotations(prev => ({ ...prev, [pg]: (prev[pg] || []).filter(x => x.id !== d.id) })); } }}><Trash2 size={13} /></button>
                   </div>
                   <textarea
                     ref={noteInputRef}
@@ -1527,14 +1560,14 @@ export default function PdfNotebookViewer({
           isBookMinimized={isBookMinimized}
           onToggleBook={() => setIsBookMinimized(m => !m)}
           onChange={(pg, noteData) => {
-            isDirtyRef.current = true;
+            markDirty();
             setNotes(n => ({
               ...n,
               [pg]: noteData
             }));
           }}
           onDirty={() => {
-            isDirtyRef.current = true;
+            markDirty();
           }}
           onClose={() => setShowNotes(false)}
           triggerMascot={triggerMascot}
