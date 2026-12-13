@@ -2,7 +2,7 @@
 // so the UI can be developed and tested without touching the real Supabase data.
 import { applyMutation, normalizeCategories, resetHabitsForDay, type Mutation, type TasksState } from './logic';
 
-export const DEMO = process.env.NEXT_PUBLIC_DEMO === '1';
+export const DEMO = true; // TEST BRANCH ONLY: always demo
 const KEY = 'demo_tasks_v1';
 
 export const demoSession = {
