@@ -1425,8 +1425,8 @@ export default function PdfNotebookViewer({
               {isActive && pendingText && (pendingText.page ?? pageNumber) === pageNumber && (
                 <div className="rd-note-edit" style={{ left: pendingText.x * zoomLevel, top: pendingText.y * zoomLevel, zIndex: 40 }}
                   onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-                  <div className="rd-note-bar" role="toolbar" aria-label="Text note">
-                    <button type="button" title="Drag to move" aria-label="Move note" className="rd-note-move" style={{ touchAction: 'none' }}
+                  <div className="rd-note-bar" role="toolbar" aria-label={tr('Text note', 'ملاحظة')}>
+                    <button type="button" title={tr('Drag to move', 'اسحب للتحريك')} aria-label={tr('Move note', 'حرّك الملاحظة')} className="rd-note-move" style={{ touchAction: 'none' }}
                       onPointerDown={(e) => {
                         e.preventDefault(); e.stopPropagation();
                         // Capture the pointer so the button itself hears the release, wherever it happens.
@@ -1442,10 +1442,10 @@ export default function PdfNotebookViewer({
                       }}
                       onPointerUp={endNoteDrag} onPointerCancel={endNoteDrag} onLostPointerCapture={endNoteDrag}
                     ><Move size={13} /></button>
-                    <button type="button" title="Smaller text" aria-label="Smaller text" onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.max(10, (p.fontSize || 24) - 2) } : p)}>A−</button>
+                    <button type="button" title={tr('Smaller text', 'خط أصغر')} aria-label={tr('Smaller text', 'خط أصغر')} onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.max(10, (p.fontSize || 24) - 2) } : p)}>A−</button>
                     <span className="rd-note-size">{pendingText.fontSize || 24}</span>
-                    <button type="button" title="Bigger text" aria-label="Bigger text" onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.min(72, (p.fontSize || 24) + 2) } : p)}>A+</button>
-                    <button type="button" title={pendingText.id !== undefined ? 'Delete note' : 'Discard'} aria-label="Delete note" className="rd-note-del" onPointerDown={(e) => e.preventDefault()}
+                    <button type="button" title={tr('Bigger text', 'خط أكبر')} aria-label={tr('Bigger text', 'خط أكبر')} onPointerDown={(e) => e.preventDefault()} onClick={() => setPendingText(p => p ? { ...p, fontSize: Math.min(72, (p.fontSize || 24) + 2) } : p)}>A+</button>
+                    <button type="button" title={pendingText.id !== undefined ? tr('Delete note', 'احذف الملاحظة') : tr('Discard', 'تجاهل')} aria-label={tr('Delete note', 'احذف الملاحظة')} className="rd-note-del" onPointerDown={(e) => e.preventDefault()}
                       onClick={() => { const d = pendingText; const pg = d.page ?? pageNumber; setPendingText(null); if (d.id !== undefined) { markDirty(); setAnnotations(prev => ({ ...prev, [pg]: (prev[pg] || []).filter(x => x.id !== d.id) })); } }}><Trash2 size={13} /></button>
                   </div>
                   <textarea
@@ -1454,7 +1454,7 @@ export default function PdfNotebookViewer({
                     dir="auto"
                     rows={1}
                     value={pendingText.text}
-                    placeholder="Type a note"
+                    placeholder={tr('Type a note', 'اكتب ملاحظة')}
                     onChange={(e) => setPendingText(p => p ? { ...p, text: e.target.value } : p)}
                     onBlur={() => commitPendingText()}
                     onKeyDown={(e) => {
