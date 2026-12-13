@@ -74,6 +74,7 @@ export default function PdfNotebookViewer({
   const [highlightColor, setHighlightColor] = useState('#fef08a'); // default yellow-200
   const [zoomLevel, setZoomLevel] = useState(1.0);
   const [pageNaturalWidth, setPageNaturalWidth] = useState<number>(595);
+  const [pageNaturalHeight, setPageNaturalHeight] = useState<number>(842);
   const [isMobileOrTabletVertical, setIsMobileOrTabletVertical] = useState<boolean>(false);
 
   const [notesWidth, setNotesWidth] = useState(450);
@@ -181,6 +182,7 @@ export default function PdfNotebookViewer({
     const unscaled = pageProxy.getViewport ? pageProxy.getViewport({ scale: 1.0 }) : null;
     if (unscaled && unscaled.width) {
       setPageNaturalWidth(unscaled.width);
+      if (unscaled.height) setPageNaturalHeight(unscaled.height);
     }
     const vp = pageProxy.getViewport ? pageProxy.getViewport({ scale: zoomLevel }) : null;
     setPageViewport(vp);
@@ -246,23 +248,18 @@ export default function PdfNotebookViewer({
     }
   }, [zoomLevel, activePageProxy]);
 
-  // Explicit canvas context destruction and page cleanup on page change
+  // When another page becomes the active one, load its text and size. Pages stay drawn while
+  // you scroll past them, so their canvases are not wiped here.
   useEffect(() => {
-    if (activePageProxy && typeof activePageProxy.cleanup === 'function') {
-      try {
-        activePageProxy.cleanup();
-      } catch {}
-    }
-    if (overlayRef.current) {
-      const canvases = overlayRef.current.querySelectorAll('canvas');
-      canvases.forEach(c => {
-        c.width = 0;
-        c.height = 0;
-      });
-    }
-    setActivePageProxy(null);
     setPageTextContent(null);
     setPageViewport(null);
+    setActivePageProxy(null);
+    const doc = pdfDocRef.current;
+    if (!doc) return;
+    let cancelled = false;
+    doc.getPage(pageNumber).then((p: any) => { if (!cancelled) handlePageLoadSuccess(p); }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageNumber]);
 
   // Cleanup on complete component unmount
@@ -812,6 +809,71 @@ export default function PdfNotebookViewer({
 
   usePinchZoom(canvasScrollRef, zoomLevel, setZoomLevel);
   usePdfReaderUX({ docKey: noteId || notePath, numPages, pageNumber, setPageNumber, zoomLevel, setZoomLevel, scrollEl: canvasScrollRef, onFind: openFind });
+
+  // Continuous reading: every page sits in one scroll, the page nearest the top third of the
+  // view is the active one (tools, text layer, AI context), and neighbours stay drawn so
+  // scrolling flows from page to page instead of cutting.
+  const pageSlots = React.useMemo(() => Array.from({ length: numPages || 1 }, (_, i) => i + 1), [numPages]);
+  const slotW = pageNaturalWidth * zoomLevel;
+  const slotH = pageNaturalHeight * zoomLevel;
+  const pageNumberRef = useRef(pageNumber);
+  pageNumberRef.current = pageNumber;
+  const pageFromScrollRef = useRef(false);
+  const programmaticScrollRef = useRef(false);
+  const busyPointerRef = useRef(false);
+  busyPointerRef.current = !!highlightStart || !!noteDragRef.current;
+
+  useEffect(() => {
+    const el = canvasScrollRef.current;
+    if (!el || !numPages) return;
+    let raf = 0;
+    const pick = () => {
+      raf = 0;
+      if (programmaticScrollRef.current || busyPointerRef.current) return;
+      const box = el.getBoundingClientRect();
+      const line = box.top + box.height * 0.35;
+      let best = pageNumberRef.current, bestD = Infinity;
+      el.querySelectorAll<HTMLElement>('[data-page]').forEach(slot => {
+        const r = slot.getBoundingClientRect();
+        const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0;
+        if (d < bestD) { bestD = d; best = Number(slot.dataset.page); }
+      });
+      if (best !== pageNumberRef.current) { pageFromScrollRef.current = true; setPageNumber(best); }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(pick); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => { el.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, [numPages, viewerEngine, isBookMinimized]);
+
+  // Page buttons, keys, find and the remembered position bring the chosen page into view.
+  useEffect(() => {
+    if (pageFromScrollRef.current) { pageFromScrollRef.current = false; return; }
+    const el = canvasScrollRef.current;
+    const slot = el?.querySelector<HTMLElement>(`[data-page="${pageNumber}"]`);
+    if (!el || !slot) return;
+    programmaticScrollRef.current = true;
+    el.scrollTop += slot.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
+    requestAnimationFrame(() => requestAnimationFrame(() => { programmaticScrollRef.current = false; }));
+  }, [pageNumber, numPages, zoomLevel]);
+
+  // A note still open on a page you scrolled away from is kept, not lost.
+  useEffect(() => {
+    const d = pendingTextRef.current;
+    if (d && d.page !== undefined && d.page !== pageNumber) commitPendingText();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageNumber]);
+
+  // Highlights and notes on the pages around the active one, drawn but not editable.
+  const renderStaticAnnotations = (n: number) => (annotations[n] || []).map((ann: any) => {
+    if (ann.type === 'highlight') {
+      const g = highlightGeometry(ann);
+      return <div key={ann.id} className="absolute pointer-events-none" style={{ backgroundColor: (ann.color && ann.color.length === 7) ? ann.color + 'b3' : (ann.color || '#facc15b3'), left: g.x * zoomLevel, top: g.y * zoomLevel, width: g.w * zoomLevel, height: g.h * zoomLevel, borderRadius: g.kind === 'box' ? '4px' : '2px', mixBlendMode: 'multiply' }} />;
+    }
+    if (ann.type === 'text') {
+      return <div key={ann.id} className="rd-note absolute font-bold pointer-events-none" dir="auto" style={{ left: ann.x * zoomLevel, top: ann.y * zoomLevel, fontSize: `${(ann.fontSize || 24) * zoomLevel}px`, lineHeight: 1.2, fontFamily: (ann.text || '').match(/[\u0600-\u06FF]/) ? 'var(--font-lemonada)' : 'var(--font-caveat)', color: ann.color || '#9333ea' }}>{ann.text}</div>;
+    }
+    return null;
+  });
   const findResults = React.useMemo(() => (findOpen ? findInPages(pageTexts, findQuery) : []), [findOpen, pageTexts, findQuery]);
 
   const currentNote = notes[pageNumber] || { text: "", lang: "en" };
@@ -1229,8 +1291,13 @@ export default function PdfNotebookViewer({
            >
            
            
-            <div className="relative inline-block rd-page-wrap" ref={overlayRef} 
-                  onPointerDown={(e) => {
+            {pageSlots.map(n => {
+              const isActive = n === pageNumber;
+              // Pages far from the one you're on keep their space but aren't drawn, so long books stay light.
+              if (Math.abs(n - pageNumber) > 2) return <div key={n} data-page={n} className="rd-page-wrap rd-page-slot" style={{ width: slotW, height: slotH }} />;
+              return (
+            <div key={n} data-page={n} className="relative rd-page-wrap rd-page-slot" ref={isActive ? overlayRef : undefined}
+                  onPointerDown={!isActive ? undefined : (e) => {
                     if (pdfTool === 'text') {
                       // The box is created on release (handleContainerMouseUp); remember if this press closes an open note.
                       downClosedNoteRef.current = !!pendingTextRef.current;
@@ -1246,7 +1313,7 @@ export default function PdfNotebookViewer({
                       setHighlightCurrent({ x, y });
                     }
                   }}
-                  onPointerMove={(e) => {
+                  onPointerMove={!isActive ? undefined : (e) => {
                     if (pdfTool === 'highlight' && highlightMode === 'box' && highlightStart) {
                       e.preventDefault();
                       const coords = getEventClientCoords(e);
@@ -1257,7 +1324,7 @@ export default function PdfNotebookViewer({
                       setHighlightCurrent({ x, y });
                     }
                   }}
-                  onPointerUp={(e) => {
+                  onPointerUp={!isActive ? undefined : (e) => {
                     if (pdfTool === 'text') {
                       handleContainerMouseUp(e as any);
                     }
@@ -1282,8 +1349,9 @@ export default function PdfNotebookViewer({
                       setHighlightCurrent(null);
                       // setPdfTool('cursor');
                     }
-                  }} style={{ cursor: pdfTool === 'text' ? 'text' : pdfTool === 'highlight' ? 'crosshair' : pdfTool === 'eraser' ? 'crosshair' : 'default' }}>
-              <div className="absolute inset-0 z-20" style={{ mixBlendMode: 'multiply', pointerEvents: (pdfTool === "eraser" || (pdfTool === "highlight" && highlightMode === "box") || pdfTool === "text") ? "auto" : "none" }}>
+                  }} style={isActive ? { cursor: pdfTool === 'text' ? 'text' : pdfTool === 'highlight' ? 'crosshair' : pdfTool === 'eraser' ? 'crosshair' : 'default' } : undefined}>
+              <div className="absolute inset-0 z-20" style={{ mixBlendMode: 'multiply', pointerEvents: isActive && (pdfTool === "eraser" || (pdfTool === "highlight" && highlightMode === "box") || pdfTool === "text") ? "auto" : "none" }}>
+                {!isActive ? renderStaticAnnotations(n) : (<>
                 {highlightStart && highlightCurrent && (
                   <div 
                     className="absolute"
@@ -1352,9 +1420,9 @@ export default function PdfNotebookViewer({
                   }
                   return null;
                 })}
-
+                </>)}
               </div>
-              {pendingText && (pendingText.page ?? pageNumber) === pageNumber && (
+              {isActive && pendingText && (pendingText.page ?? pageNumber) === pageNumber && (
                 <div className="rd-note-edit" style={{ left: pendingText.x * zoomLevel, top: pendingText.y * zoomLevel, zIndex: 40 }}
                   onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
                   <div className="rd-note-bar" role="toolbar" aria-label="Text note">
@@ -1406,29 +1474,31 @@ export default function PdfNotebookViewer({
                 </div>
               )}
               {/* Custom High-Precision Arabic RTL Text Layer */}
-              <ArabicTextLayer
+              {isActive ? <ArabicTextLayer
                 pageNumber={pageNumber}
                 viewport={pageViewport}
                 textContent={pageTextContent}
                 scale={zoomLevel}
                 page={activePageProxy}
                 onTextExtracted={lines => { const z = zoomForLinesRef.current || 1; setPageLines({ page: pageNumber, lines: lines.map((l: any) => ({ left: l.left / z, top: l.top / z, width: l.width / z, height: l.height / z })) }); }}
-              />
+              /> : null}
               <Page devicePixelRatio={Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2)} 
-                pageNumber={pageNumber} 
+                pageNumber={n} 
                 renderTextLayer={false} 
                 renderAnnotationLayer={true} 
                 scale={zoomLevel} 
-                onLoadSuccess={handlePageLoadSuccess}
+                onLoadSuccess={isActive ? handlePageLoadSuccess : undefined}
                 onRenderSuccess={() => {
                   // First page doubles as the document's cover in the library grid.
-                  if (pageNumber !== 1) return;
-                  const canvas = overlayRef.current?.parentElement?.querySelector('canvas.react-pdf__Page__canvas') as HTMLCanvasElement | null;
+                  if (n !== 1) return;
+                  const canvas = canvasScrollRef.current?.querySelector('[data-page="1"] canvas.react-pdf__Page__canvas') as HTMLCanvasElement | null;
                   if (canvas) saveCoverFromCanvas(notePath || noteId || '', canvas);
                 }}
                 className="rd-page"
               />
             </div>
+              );
+            })}
           </Document>
         </div>
       )}
@@ -1446,7 +1516,7 @@ export default function PdfNotebookViewer({
               {findIndexing && <p className="rd-find-note">Reading pages…</p>}
               {!findIndexing && !findResults.length && <p className="rd-find-note">No pages match.</p>}
               {findResults.slice(0, 50).map(r => (
-                <button key={r.page} type="button" className={r.page === pageNumber ? 'is-on' : ''} onClick={() => { setPageNumber(r.page); canvasScrollRef.current?.scrollTo({ top: 0 }); }}>
+                <button key={r.page} type="button" className={r.page === pageNumber ? 'is-on' : ''} onClick={() => setPageNumber(r.page)}>
                   <b>p. {r.page}</b><span dir="auto">{r.snippet}</span>
                 </button>
               ))}
