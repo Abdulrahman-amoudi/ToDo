@@ -1,7 +1,7 @@
 // Draws the Shattib app icons (the ش mark with its tick) into public/icons.
 // Run: node --experimental-strip-types scripts/make-icons.mjs
 import sharp from 'sharp';
-import { markSvg, SHIN_PATH, MARK_SHIN_TRANSFORM, MARK_TICK_POINTS, MARK_TICK_WIDTH, BRAND_BLUE, BRAND_BLUE_DEEP } from '../src/lib/brand.ts';
+import { markSvg, MARK_SHIN_PATH, MARK_SHIN_TRANSFORM, MARK_TICK_PATH, MARK_TICK_WIDTH, BRAND_BLUE, BRAND_BLUE_DEEP } from '../src/lib/brand.ts';
 
 const out = new URL('../public/icons/', import.meta.url);
 
@@ -11,8 +11,8 @@ const maskableSvg = (size) =>
   `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${BRAND_BLUE}"/><stop offset="1" stop-color="${BRAND_BLUE_DEEP}"/></linearGradient></defs>` +
   `<rect width="512" height="512" fill="url(#g)"/>` +
   `<g transform="translate(256 256) scale(0.78) translate(-256 -256)">` +
-  `<g transform="${MARK_SHIN_TRANSFORM}"><path d="${SHIN_PATH}" fill="#fff"/></g>` +
-  `<polyline points="${MARK_TICK_POINTS}" fill="none" stroke="#fff" stroke-width="${MARK_TICK_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<g transform="${MARK_SHIN_TRANSFORM}"><path d="${MARK_SHIN_PATH}" fill="#fff"/></g>` +
+  `<path d="${MARK_TICK_PATH}" fill="none" stroke="#fff" stroke-width="${MARK_TICK_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>` +
   `</g></svg>`;
 
 const files = {
