@@ -2057,7 +2057,7 @@ export default function Home() {
         {/* Download Menu Modal (Login Page) */}
         {showDownloadMenu && (
           <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6 text-left"
+            className="pn-modal fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6 text-left"
             onClick={() => setShowDownloadMenu(false)}
           >
             <div 
@@ -2116,7 +2116,7 @@ export default function Home() {
         {/* PWA Install Guide Modal (Login Page) */}
         {showInstallGuide && (
           <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6 text-left"
+            className="pn-modal fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6 text-left"
             onClick={() => setShowInstallGuide(false)}
           >
             <div 

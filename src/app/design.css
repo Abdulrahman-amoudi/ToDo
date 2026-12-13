@@ -342,7 +342,7 @@ html[data-theme] .vs-settings-col > div{background:transparent!important;border:
 
 /* ---------- login ---------- */
 .pn-desk{background:var(--theme-bg)!important;color:var(--theme-text-primary)!important}
-.pn-desk > :not(.pn-cover){display:none}
+.pn-desk > :not(.pn-cover):not(.pn-modal){display:none}
 .pn-cover{background:var(--theme-bg)!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-family:ui-sans-serif,-apple-system,"Segoe UI",sans-serif!important;max-width:360px!important}
 .pn-cover *{font-family:inherit}
 .pn-cover .pn-sticker{background:transparent!important;border:0!important;box-shadow:none!important;width:72px!important;height:72px!important}
