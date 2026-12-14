@@ -100,7 +100,9 @@ export async function POST(req: Request) {
       habit_days: body.habitDays || [],
       habit_completed_count: 0,
       habit_streak: 0,
-      attachments: body.attachments || []
+      attachments: body.attachments || [],
+      ...(body.priority ? { priority: body.priority } : {}),
+      ...(body.dueDate ? { duedate: body.dueDate } : {})
     }]);
   } else if (action === 'TOGGLE_TODO') {
     await supabase.from('todos').update({ completed: body.completed }).match({ id: body.id, user_id: user.id });
@@ -187,7 +189,14 @@ export async function POST(req: Request) {
   } else if (action === 'SET_PRIORITY') {
     await supabase.from('todos').update({ priority: body.priority }).match({ id: body.id, user_id: user.id });
   } else if (action === 'SET_DUE_DATE') {
-    await supabase.from('todos').update({ duedate: body.dueDate }).match({ id: body.id, user_id: user.id });
+    await supabase.from('todos').update({ duedate: body.dueDate ?? null }).match({ id: body.id, user_id: user.id });
+  } else if (action === 'UPDATE_TODO') {
+    const patch: Record<string, unknown> = {};
+    if (typeof body.text === 'string' && body.text.trim()) patch.text = body.text.trim().slice(0, 500);
+    if (typeof body.notes === 'string') patch.notes = body.notes.slice(0, 5000);
+    if (Array.isArray(body.subtasks)) patch.subtasks = body.subtasks.slice(0, 50).map((x: any) => ({ id: String(x.id), text: String(x.text || '').slice(0, 300), completed: !!x.completed }));
+    if (typeof body.categoryId === 'string') patch.categoryid = body.categoryId;
+    if (Object.keys(patch).length) await supabase.from('todos').update(patch).match({ id: body.id, user_id: user.id });
   }
 
   // Fetch updated data to return

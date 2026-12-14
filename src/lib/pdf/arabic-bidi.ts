@@ -11,6 +11,8 @@
 
 export interface ProcessedTextItem {
   str: string;
+  /** Direction pdf.js reported for this item ('rtl' items already have their characters in reading order). */
+  pdfDir?: string;
   originalStr: string;
   dir: 'rtl' | 'ltr';
   isArabic: boolean;
@@ -465,6 +467,7 @@ export function processPageTextContent(textContent: any, viewport: any): Process
 
     rawItems.push({
       str: originalStr,
+      pdfDir: typeof item.dir === 'string' ? item.dir : undefined,
       originalStr,
       dir,
       isArabic,
@@ -944,6 +947,42 @@ function sortDocumentLayout(rects: Rect[], isRTL: boolean): Rect[] {
   return result;
 }
 
+const AR_LETTER = /[\u0600-\u065F\u066A-\u06EF\u06FA-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const LTR_CHAR = /[A-Za-z0-9\u00C0-\u024F\u0660-\u0669\u06F0-\u06F9]/;
+
+/**
+ * Turns one right-to-left line written out in visual order (left to right on the page) into reading order.
+ * Arabic runs are reversed letter by letter (keeping harakat on their letter) and then normalised from
+ * presentation forms; runs of Latin words and digits, including the spaces between them, keep their
+ * left-to-right order as a block; the runs themselves are read right to left.
+ */
+export function visualRtlLineToLogical(visual: string): string {
+  type Run = { kind: 'ar' | 'ltr' | 'neutral'; text: string };
+  const runs: Run[] = [];
+  const kindOf = (ch: string): Run['kind'] => (AR_LETTER.test(ch) || isTashkeelChar(ch.charCodeAt(0)) ? 'ar' : LTR_CHAR.test(ch) ? 'ltr' : 'neutral');
+  for (const ch of visual) {
+    const k = kindOf(ch);
+    const last = runs[runs.length - 1];
+    if (last && last.kind === k) last.text += ch; else runs.push({ kind: k, text: ch });
+  }
+  // Neutrals sitting between two LTR runs (spaces, commas, hyphens inside "words and 2026") belong to them.
+  for (let i = 1; i < runs.length - 1; i++) {
+    if (runs[i].kind === 'neutral' && runs[i - 1].kind === 'ltr' && runs[i + 1].kind === 'ltr') {
+      runs[i - 1].text += runs[i].text + runs[i + 1].text;
+      runs.splice(i, 2);
+      i--;
+    }
+  }
+  const out: string[] = [];
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const r = runs[i];
+    if (r.kind === 'ar') out.push(normalizeArabicPresentationForms(reverseArabicGraphemes(r.text)));
+    else if (r.kind === 'ltr') out.push(r.text);
+    else out.push(r.text.split('').reverse().join('').replace(/[()[\]{}<>]/g, c => ({ '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<' } as Record<string, string>)[c]));
+  }
+  return out.join('').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Builds a single ProcessedTextLine from clustered text items on the same baseline.
  */
@@ -1004,15 +1043,30 @@ export function buildProcessedLine(items: ProcessedTextItem[]): ProcessedTextLin
     }
   }
 
+  // Join in visual (left-to-right) order. Glyphs that touch belong to the same word, so they are
+  // concatenated; a space goes in only where the PDF has a space item or a visible gap. Joining every
+  // item with a space turned per-glyph Arabic PDFs into "ي ن ا ر ب ي س ل ا" and broke the reorder.
+  const gapForSpace = medianHeight * 0.2;
+  const usePdfDir = items.some(i => i.isArabic && i.pdfDir === 'rtl');
+  let prevContent: ProcessedTextItem | null = null;
+  let pendingSpace = false;
   for (let i = 0; i < items.length; i++) {
-    const s = items[i].str;
-    if (s && s.trim()) {
-      textParts.push(s.trim());
+    const it = items[i];
+    const s = it.str || '';
+    if (!s.trim()) { if (prevContent) pendingSpace = true; continue; }
+    if (prevContent) {
+      const gap = it.left - (prevContent.left + prevContent.width);
+      if (pendingSpace || gap > gapForSpace || /\s$/.test(prevContent.str || '') || /^\s/.test(s)) textParts.push(' ');
     }
+    // pdf.js gives 'rtl' items in reading order; flip them back to visual so the whole line is visual.
+    const piece = s.trim();
+    textParts.push(usePdfDir && it.pdfDir === 'rtl' && piece.length > 1 ? reverseArabicGraphemes(piece) : piece);
+    prevContent = it;
+    pendingSpace = false;
   }
 
-  const rawJoined = textParts.join(' ').replace(/\s+/g, ' ').trim();
-  const fullText = hasArabic ? reorderLine(rawJoined) : rawJoined;
+  const rawJoined = textParts.join('').replace(/\s+/g, ' ').trim();
+  const fullText = !hasArabic ? rawJoined : usePdfDir ? visualRtlLineToLogical(rawJoined) : reorderLine(rawJoined);
   const dir: 'rtl' | 'ltr' = hasArabic ? 'rtl' : 'ltr';
   const rawHeight = maxBottom > minTop ? maxBottom - minTop : medianHeight;
 

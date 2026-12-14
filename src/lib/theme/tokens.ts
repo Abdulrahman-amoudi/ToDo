@@ -544,6 +544,32 @@ export const STITCH_THEMES: readonly StitchThemeToken[] = [
       '--theme-focus-ring': 'rgba(56, 189, 248, 0.35)',
     },
   },
+  {
+    id: 'bg-[#2d353b]',
+    slug: 'everforest',
+    name: 'Everforest',
+    category: 'Studio',
+    color: '#a7c080',
+    customColor: '#a7c080',
+    surfaceColor: '#343f44',
+    neutralColor: '#2d353b',
+    colorVariant: 'NEUTRAL',
+    cssVariables: {
+      '--theme-bg': '#2d353b',
+      '--theme-surface': '#343f44',
+      '--theme-surface-elevated': '#3d484d',
+      '--theme-surface-subtle': '#313a40',
+      '--theme-surface-overlay': 'rgba(52, 63, 68, 0.94)',
+      '--theme-border': '#475258',
+      '--theme-border-subtle': '#3d484d',
+      '--theme-primary': '#a7c080',
+      '--theme-primary-hover': '#bfd39c',
+      '--theme-text-primary': '#d3c6aa',
+      '--theme-text-secondary': '#b8ad94',
+      '--theme-text-muted': '#859289',
+      '--theme-focus-ring': 'rgba(167, 192, 128, 0.4)',
+    },
+  },
 ] as const;
 
 /**

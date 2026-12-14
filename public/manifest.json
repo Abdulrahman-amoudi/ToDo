@@ -1,21 +1,36 @@
 {
-  "name": "Vibe Todos",
-  "short_name": "Todos",
-  "description": "The shared to-do list for vibe coders",
+  "id": "/",
+  "name": "Shattib",
+  "short_name": "Shattib",
+  "description": "Study, tasks and an AI tutor in one place",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#030712",
-  "theme_color": "#4f46e5",
+  "background_color": "#080d2a",
+  "theme_color": "#080d2a",
   "icons": [
     {
-      "src": "/globe.svg",
+      "src": "/icons/shattib-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/globe.svg",
+      "src": "/icons/shattib-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/shattib-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/shattib-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

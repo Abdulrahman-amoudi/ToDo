@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Caveat, Lemonada, Bricolage_Grotesque, Instrument_Se
 import "./globals.css";
 import "./design.css";
 import "./glass.css";
+import { ThemeFavicon } from "@/components/AppLogo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -51,9 +52,15 @@ const plusJakarta = Plus_Jakarta_Sans({
 const readFont = Charis_SIL({ variable: "--font-read", weight: ["400", "700"], subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Vibe Todos",
+  title: "Shattib · شطّب",
   description: "A premium AI-powered todo app.",
-  manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/shattib-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -77,7 +84,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     break;
                   }
                 }
-                if (!theme || !localStorage.getItem('vt_paper_redesign_v1')) theme = 'bg-[#F3EEE3]';
+                if (!theme) theme = 'bg-[#080d2a]';
                 if (theme && theme !== 'minimal') {
                   document.documentElement.classList.add('dark');
                   document.documentElement.setAttribute('data-theme', theme);
@@ -91,9 +98,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   if (vars && theme !== 'bg-[#F3EEE3]') for (const k in vars) document.documentElement.style.setProperty(k, vars[k]);
                 } catch (e) {}
 
+                localStorage.removeItem('vibe_look');
+                if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+                  window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+                }
+
                 let lang = localStorage.getItem('vibe_language');
                 document.documentElement.setAttribute('dir', 'ltr');
                 if (lang === 'ar' || (!lang && (navigator.language || '').toLowerCase().startsWith('ar'))) {
+                  document.documentElement.setAttribute('dir', 'rtl');
                   document.documentElement.setAttribute('lang', 'ar');
                   document.body && document.body.classList.add('font-arabic');
                 } else {
@@ -102,7 +115,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 }
               } catch (e) {
                 document.documentElement.classList.add('dark');
-                document.documentElement.setAttribute('data-theme', 'bg-[#F3EEE3]');
+                document.documentElement.setAttribute('data-theme', 'bg-[#080d2a]');
               }
             `,
           }}
@@ -113,6 +126,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <filter id="pn-rough"><feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="7" /><feDisplacementMap in="SourceGraphic" scale="2.2" /></filter>
           <filter id="pn-ink"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="3" result="n" /><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.25" result="m" /><feComposite in="SourceGraphic" in2="m" operator="in" result="c" /><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="11" result="w" /><feDisplacementMap in="c" in2="w" scale="2" /></filter>
         </svg>
+        <ThemeFavicon />
         {children}
       </body>
     </html>

@@ -1,5 +1,6 @@
 'use client';
 
+import { isPdfDoc } from '@/lib/library/actions';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -335,7 +336,7 @@ export default function NoteExplorer({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {folderNotes.map(note => {
                     const isSelected = selectedNoteId === note.id || selectedNoteId === note.relativePath;
-                    const isPdf = note.tags?.includes('pdf') || note.relativePath?.toLowerCase().includes('.pdf');
+                    const isPdf = isPdfDoc(note);
                     return (
                       <div key={note.id} className="relative group/note w-full">
                         <button

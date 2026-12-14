@@ -36,7 +36,7 @@ export default function BlockEditor({
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(() => doc.blocks[0]?.id || null);
 
   // Undo / Redo history
-  const [history, setHistory] = useState<BlockEditorDocument[]>([markdownToBlocks(initialMarkdown)]);
+  const [history, setHistory] = useState<BlockEditorDocument[]>(() => [doc]); // lazy: parsing on every render was the typing lag
   const [historyIdx, setHistoryIdx] = useState(0);
 
   // Slash Command Menu state
@@ -63,7 +63,11 @@ export default function BlockEditor({
   }, []);
 
   // Synchronize initialMarkdown if external note changes
+  // Markdown we last sent out. When it comes back as initialMarkdown (parent re-render, autosave),
+  // re-parsing would give every block a new id and remount the whole editor on each keystroke.
+  const lastEmittedRef = useRef<string | null>(null);
   useEffect(() => {
+    if (initialMarkdown === lastEmittedRef.current) { isInternalChangeRef.current = false; return; }
     if (!isInternalChangeRef.current) {
       const parsed = markdownToBlocks(initialMarkdown);
       setDoc(parsed);
@@ -78,6 +82,7 @@ export default function BlockEditor({
   const notifyChanges = useCallback((newDoc: BlockEditorDocument) => {
     isInternalChangeRef.current = true;
     const md = blocksToMarkdown(newDoc);
+    lastEmittedRef.current = md;
     if (onChange) {
       onChange(md);
     }
@@ -457,6 +462,29 @@ export default function BlockEditor({
     }, 0);
   }, [doc.blocks]);
 
+
+  // Typing in one block must not re-render the other blocks: every BlockItem gets the same
+  // handler functions for the life of the editor, and they call the latest versions through a ref.
+  const latestHandlers = useRef({
+    onUpdate: handleUpdateBlock, onEnter: handleEnterBlock, onBackspace: handleBackspaceBlock, onIndent: handleIndentBlock,
+    onFocusPrevious: handleFocusPrevious, onFocusNext: handleFocusNext, onDelete: handleDeleteBlock,
+    onSlashTrigger: handleSlashTrigger, onSlashDismiss: handleSlashDismiss, onRegisterRef: handleRegisterRef,
+  });
+  latestHandlers.current = {
+    onUpdate: handleUpdateBlock, onEnter: handleEnterBlock, onBackspace: handleBackspaceBlock, onIndent: handleIndentBlock,
+    onFocusPrevious: handleFocusPrevious, onFocusNext: handleFocusNext, onDelete: handleDeleteBlock,
+    onSlashTrigger: handleSlashTrigger, onSlashDismiss: handleSlashDismiss, onRegisterRef: handleRegisterRef,
+  };
+  const stableHandlers = useMemo(() => {
+    const call = <K extends keyof typeof latestHandlers.current>(k: K) =>
+      ((...args: unknown[]) => (latestHandlers.current[k] as (...a: unknown[]) => unknown)(...args)) as (typeof latestHandlers.current)[K];
+    return {
+      onUpdate: call('onUpdate'), onEnter: call('onEnter'), onBackspace: call('onBackspace'), onIndent: call('onIndent'),
+      onFocusPrevious: call('onFocusPrevious'), onFocusNext: call('onFocusNext'), onDelete: call('onDelete'),
+      onSlashTrigger: call('onSlashTrigger'), onSlashDismiss: call('onSlashDismiss'), onRegisterRef: call('onRegisterRef'),
+    };
+  }, []);
+
   return (
     <div className="flex flex-col h-full w-full relative" data-testid="block-editor">
       {/* Editor Sub-Header Toolbar */}
@@ -528,16 +556,7 @@ export default function BlockEditor({
             listNumber={numberedListMap[block.id] || 1}
             isFocused={focusedBlockId === block.id}
             isDark={isDark}
-            onUpdate={handleUpdateBlock}
-            onEnter={handleEnterBlock}
-            onBackspace={handleBackspaceBlock}
-            onIndent={handleIndentBlock}
-            onFocusPrevious={handleFocusPrevious}
-            onFocusNext={handleFocusNext}
-            onDelete={handleDeleteBlock}
-            onSlashTrigger={handleSlashTrigger}
-            onSlashDismiss={handleSlashDismiss}
-            onRegisterRef={handleRegisterRef}
+            {...stableHandlers}
           />
         ))}
 

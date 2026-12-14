@@ -1,5 +1,6 @@
 'use client';
 
+import { useTr } from '@/lib/i18n/useLanguage';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
@@ -95,6 +96,7 @@ export default function NoteViewer({
   mascotShape,
   mascotColor,
 }: NoteViewerProps) {
+  const trv = useTr();
   const [showOutline, setShowOutline] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -222,6 +224,12 @@ export default function NoteViewer({
     };
   }, [triggerSave]);
 
+  // A saved edit comes back as a new note.bodyContent: keep editing, just take the saved text if nothing newer is pending.
+  useEffect(() => {
+    if (!isDirtyRef.current) setEditContent(note?.bodyContent || '');
+  }, [note?.bodyContent]);
+
+  // Opening a different note resets the reader.
   useEffect(() => {
     setEditContent(note?.bodyContent || '');
     isDirtyRef.current = false;
@@ -233,7 +241,8 @@ export default function NoteViewer({
     if (note) {
       setScratchContent(localStorage.getItem(`scratch_${note.id}`) || '');
     }
-  }, [note?.id, note?.bodyContent]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note?.id]);
 
   const handleScratchChange = (val: string) => {
     setScratchContent(val);
@@ -607,7 +616,7 @@ export default function NoteViewer({
               <h1 className="rd-title" title={note.title}>{note.title.replace(/\.pdf$/i, '')}</h1>
               <span className="rd-sub">
                 {pdfUrl ? 'PDF' : (note.folder || 'Note')}
-                {note.wordCount ? ` · ${note.wordCount.toLocaleString()} words · ${readingTime} min` : ''}
+                {note.wordCount ? trv(` · ${note.wordCount.toLocaleString()} words · ${readingTime} min`, ` · ${note.wordCount.toLocaleString()} كلمة · ${readingTime} د`) : ''}
                 {!pdfUrl && saveStatus === 'saving' ? ' · Saving…' : !pdfUrl && saveStatus === 'dirty' ? ' · Unsaved' : !pdfUrl && saveStatus === 'saved' ? ' · Saved' : ''}
               </span>
             </div>
@@ -627,8 +636,8 @@ export default function NoteViewer({
           <div className="rd-bar-right">
             {pdfUrl && (
               <div className="rd-seg" role="tablist" aria-label="View">
-                <button type="button" className={pdfViewMode === 'pdf' ? 'is-on' : ''} onClick={() => setPdfViewMode('pdf')}>Page</button>
-                <button type="button" className={pdfViewMode === 'reader' ? 'is-on' : ''} onClick={() => setPdfViewMode('reader')}>Text</button>
+                <button type="button" className={pdfViewMode === 'pdf' ? 'is-on' : ''} onClick={() => setPdfViewMode('pdf')}>{trv('Page', 'صفحة')}</button>
+                <button type="button" className={pdfViewMode === 'reader' ? 'is-on' : ''} onClick={() => setPdfViewMode('reader')}>{trv('Text', 'نص')}</button>
               </div>
             )}
             {!pdfUrl && onUpdateNote && (
@@ -638,8 +647,8 @@ export default function NoteViewer({
               </button>
             )}
             {onStartQuiz && (
-              <button type="button" className="rd-btn" onClick={() => onStartQuiz(note)} title="Quiz yourself on this document">
-                Quiz me
+              <button type="button" className="rd-btn" onClick={() => onStartQuiz(note)} title="Quiz, flashcards and a video overview of this document">
+                <Sparkles size={14} /> {trv('Study', 'ادرس')}
               </button>
             )}
             <div className="rd-more">
@@ -693,7 +702,7 @@ export default function NoteViewer({
         )}
 
         {/* Visual Document / Markdown Container */}
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden" dir="auto">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {isEditing ? (
             <div className="flex-1 flex flex-col min-h-0">
               {editorMode === 'blocks' ? (
@@ -755,6 +764,7 @@ export default function NoteViewer({
                   notePath={note.relativePath || note.id}
                   noteTitle={note.title}
                   noteContent={note.bodyContent}
+                  note={note}
                   apiKey={apiKey}
                   initialNotesStr={note.frontmatter?.pdf_notes} 
                   isDark={isDark} 

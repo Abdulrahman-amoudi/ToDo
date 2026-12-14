@@ -99,8 +99,25 @@ export const ArabicTextLayer = React.memo(function ArabicTextLayer({
     }
   }, [activeLines]);
 
+  const layerRef = useRef<HTMLDivElement>(null);
+  // Web fonts can finish loading after the first measure; re-stretch every line once they have.
+  useEffect(() => {
+    let alive = true;
+    document.fonts?.ready.then(() => {
+      if (!alive || !layerRef.current) return;
+      layerRef.current.querySelectorAll<HTMLSpanElement>('span.arabic-text-line').forEach(el => {
+        const w = Number(el.dataset.w);
+        el.style.transform = 'none';
+        const natural = el.scrollWidth;
+        if (natural > 0 && w > 0) el.style.transform = `scaleX(${w / natural})`;
+      });
+    });
+    return () => { alive = false; };
+  }, [activeLines]);
+
   return (
     <div
+      ref={layerRef}
       className={`arabic-text-layer textLayer react-pdf__Page__textContent ${className || ''}`}
       data-page-number={pageNumber}
       dir="ltr"
@@ -161,8 +178,14 @@ export const ArabicTextLayer = React.memo(function ArabicTextLayer({
         const isArabicText = /[\u0600-\u06FF]/.test(line.fullText);
         const effectiveDir = isArabicText ? 'rtl' : (line.dir || 'ltr');
         const fontSize = line.items[0]?.fontSize || line.height;
-        const slimHeight = Math.max(12, Math.round(line.height * 0.48));
-        const snugTop = Math.round(line.top + line.height * 0.38);
+        // Sit exactly on the printed line and stretch to its real width (like pdf.js's own text layer),
+        // so selections and highlights match the words on the page whatever font the browser uses.
+        const fit = (el: HTMLSpanElement | null) => {
+          if (!el) return;
+          el.style.transform = 'none';
+          const natural = el.scrollWidth;
+          if (natural > 0 && line.width > 0) el.style.transform = `scaleX(${line.width / natural})`;
+        };
 
         return (
           <span
@@ -172,15 +195,15 @@ export const ArabicTextLayer = React.memo(function ArabicTextLayer({
             data-dir={effectiveDir}
             data-line-index={index}
             data-page-number={pageNumber}
+            ref={fit}
+            data-w={line.width}
             style={{
               position: 'absolute',
               left: `${line.left}px`,
-              top: `${snugTop}px`,
-              width: `${line.width}px`,
-              maxWidth: `${line.width}px`,
-              height: `${slimHeight}px`,
+              top: `${line.top}px`,
+              height: `${line.height}px`,
               fontSize: `${fontSize}px`,
-              lineHeight: `${slimHeight}px`,
+              lineHeight: `${line.height}px`,
               textAlign: effectiveDir === 'rtl' ? 'right' : 'left',
               display: 'inline-block',
               whiteSpace: 'pre',
@@ -190,7 +213,6 @@ export const ArabicTextLayer = React.memo(function ArabicTextLayer({
               userSelect: 'text',
               pointerEvents: 'auto',
               color: 'transparent',
-              overflow: 'hidden',
               fontFamily: isArabicText ? 'var(--font-lemonada), sans-serif' : 'sans-serif',
             }}
           >

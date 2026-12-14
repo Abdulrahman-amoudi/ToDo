@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { QuizService } from '@/lib/ai/quiz';
 import type { QuizConfig } from '@/types/quiz';
+import { uploadPdf } from '@/lib/ai/tutor';
+
+export const maxDuration = 300;
 
 interface QuizRouteRequestBody {
   apiKey?: string;
@@ -15,6 +18,7 @@ interface QuizRouteRequestBody {
   config?: QuizConfig;
   useMock?: boolean;
   language?: string;
+  pdfUrl?: string;
   locale?: string;
   customPrompt?: string;
   pageNumber?: number;
@@ -122,7 +126,7 @@ export async function POST(req: NextRequest) {
 
     // Connection Test Action
     if (action === 'test-key' || action === 'test-connection') {
-      const testResult = await QuizService.testConnection(apiKey, body.model || 'gemini-3.6-flash', body.useMock);
+      const testResult = await QuizService.testConnection(apiKey, body.model || 'gemini-3.8-flash', body.useMock);
       return NextResponse.json(
         {
           success: testResult.valid,
@@ -136,7 +140,17 @@ export async function POST(req: NextRequest) {
 
     // Default: Quiz Generation
     const noteContent = (body.noteContent || '').trim();
-    if (!noteContent) {
+    // No usable text (a scan, or Arabic that pdf.js scrambles): Gemini reads the PDF itself, uploaded through the Files API.
+    let pdfFileUri: string | undefined;
+    if (body.pdfUrl && (!noteContent || (body.config as { figures?: boolean } | undefined)?.figures)) {
+      try {
+        pdfFileUri = (await uploadPdf(apiKey, body.pdfUrl, body.noteTitle || 'document')).uri;
+      } catch (e: any) {
+        console.error('[quiz] upload', e?.message);
+        return NextResponse.json({ success: false, error: 'PDF_READ_FAILED', message: String(e?.message || 'Could not read the PDF.') }, { status: 502 });
+      }
+    }
+    if (!noteContent && !pdfFileUri) {
       return NextResponse.json(
         {
           success: false,
@@ -149,7 +163,7 @@ export async function POST(req: NextRequest) {
 
     const quiz = await QuizService.generateQuiz({
       apiKey,
-      model: body.model || 'gemini-3.6-flash',
+      model: body.model || 'gemini-3.8-flash',
       noteTitle: body.noteTitle || 'Study Note',
       noteContent,
       config: {
@@ -164,8 +178,9 @@ export async function POST(req: NextRequest) {
       nextPageNumber: body.nextPageNumber,
       nextPageContent: body.nextPageContent,
       useMock: body.useMock,
-      language
-    });
+      language,
+      pdfFileUri
+    } as Parameters<typeof QuizService.generateQuiz>[0]);
 
     return NextResponse.json(
       {

@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   }
 
   const bodyData = await request.json().catch(() => ({}))
-  const title = bodyData.title || 'Vibe Todos'
+  const title = bodyData.title || 'Shattib'
   const body = bodyData.body || 'This is a test notification!'
 
   // Fetch all push subscriptions registered for this user
